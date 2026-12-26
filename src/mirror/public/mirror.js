@@ -1,4 +1,4 @@
-import { blockView, count, details, friendly, h, healthView, hint, time } from './details.js';
+import { blockView, count, details, friendly, h, healthView, hint, inTextBox, time } from './details.js';
 import { chart, series } from './chart.js';
 import { report } from './report.js';
 import { along, arrange, Camera, choose, draw, findTables, layersOf, pace, pick, stackHeight } from './space.js';
@@ -242,6 +242,11 @@ $('play').addEventListener('click', () => {
   renderList();
 });
 for (const id of ['how', 'how-empty']) $(id).addEventListener('click', () => $('help').showModal());
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '?' || inTextBox(e.target) || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  $('help').showModal();
+});
 $('scrub').addEventListener('input', (e) => { leave(); pause(); go(Number(e.target.value)); });
 $('who').addEventListener('change', (e) => { agent = e.target.value; pause(); live = true; at = -1; go(shown().length - 1); });
 

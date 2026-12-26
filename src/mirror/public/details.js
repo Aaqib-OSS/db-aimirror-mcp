@@ -22,6 +22,8 @@ export const friendly = (id) => {
   const words = name.replace(/^(vw|v|mv|tbl)_/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').trim() || name;
   return words[0].toUpperCase() + words.slice(1);
 };
+// Checkboxes and the step slider are inputs too, but nothing is typed in them.
+export const inTextBox = (el) => el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'range'].includes(el.type));
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 const BIG = 5000;

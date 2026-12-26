@@ -117,7 +117,7 @@ It is interactive:
 - **Click a block** to open it. Each layer is a column. The ones the agent used are coloured, and a linked column takes you to its table.
 - **Pull the wolf back**, aim and let go: it flies to that table and opens it. This only moves the view, never your data. Click it and it reacts.
 - **Click a number** to go to that step. Drag to turn, scroll to zoom.
-- **Keyboard:** arrow keys turn, `N` and `P` point at a table, Enter opens it and Escape closes it.
+- **Keyboard:** arrow keys turn, `N` and `P` point at a table, Enter opens it and Escape closes it. `?` opens the help.
 
 Type a name in “Find a table” to go straight to it. “Save as a report” keeps the steps as a Markdown file, with the SQL but without any rows. Untick “Wolf” for a plain light.
 
