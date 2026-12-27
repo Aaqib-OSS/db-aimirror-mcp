@@ -166,7 +166,7 @@ const sampleNames = async (args) => {
 };
 
 test('dates and times come back as PostgreSQL writes them, whatever the time zone of the server', async () => {
-  const far = await startServer(24103, { TZ: 'Asia/Kolkata' });
+  const far = await startServer(24105, { TZ: 'Asia/Kolkata' });
   await admin.query(`CREATE TABLE mcp_test.moments AS SELECT date '2026-01-15' AS day, timestamp '2026-01-15 10:00:00.123456' AS local,
     timestamptz '2026-01-15 10:00:00.123456+00' AS moment, ARRAY[date '2026-01-15', NULL] AS days, ARRAY[timestamp '2026-01-15 10:00:00.123456'] AS locals`);
   const { rows: [{ moment }] } = await admin.query('SELECT moment::text FROM mcp_test.moments');
