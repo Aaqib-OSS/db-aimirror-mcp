@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import pg from 'pg';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -121,6 +122,33 @@ test('with stdio the mirror runs beside the agent and prints its link on stderr'
   assert.ok(key, printed);
   assert.equal((await fetch('http://127.0.0.1:3980/mirror/graph', { headers: { 'x-mirror-key': key } })).status, 200);
   await client.close();
+});
+
+test('with stdio a taken mirror port is reported once and the server keeps working', async () => {
+  const port = 3986;
+  const occupier = createServer();
+  await new Promise((resolve, reject) => {
+    occupier.listen(port, '127.0.0.1', resolve);
+    occupier.on('error', reject);
+  });
+  try {
+    const transport = new StdioClientTransport({ command: 'node', args: ['src/server.js', '--stdio'], env: { ...process.env, DATABASE_URL: url, MIRROR: 'true', MIRROR_KEY: '', MIRROR_PORT: String(port) }, stderr: 'pipe' });
+    let printed = '';
+    transport.stderr.on('data', (d) => { printed += d; });
+    const client = new Client({ name: 'local', version: '1' });
+    await client.connect(transport);
+    await client.callTool({ name: 'list_tables', arguments: {} });
+    const deadline = Date.now() + 5000;
+    while (!/AI Mirror is not available/.test(printed) && !/AI Mirror: http:/.test(printed) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.match(printed, /AI Mirror is not available/);
+    assert.doesNotMatch(printed, /AI Mirror: http:/);
+    assert.equal((printed.match(/AI Mirror is not available/g) || []).length, 1);
+    await client.close();
+  } finally {
+    await new Promise((r) => occupier.close(r));
+  }
 });
 
 test('tables are found in SQL, not in comments or text', () => {
