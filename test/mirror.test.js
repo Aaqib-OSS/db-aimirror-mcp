@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
 import { series, ticks } from '../src/mirror/public/chart.js';
+import { inTextBox } from '../src/mirror/public/details.js';
 import { report } from '../src/mirror/public/report.js';
 import { usage } from '../src/mirror/public/usage.js';
 import { arrange, choose, findTables, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
@@ -382,4 +383,10 @@ test('usage: adds up each conversation, the most expensive first', () => {
   assert.deepEqual(list.map((u) => [u.session, u.steps, u.tokens, u.stopped, u.tables]), [['two', 2, 100, 1, 2], ['one', 2, 11, 0, 1]]);
   assert.equal(list[0].slowest.db, 9);
   assert.deepEqual(usage([]), []);
+});
+
+test('the ? key: only typed in a text box, so it opens the help everywhere else', () => {
+  const at = (tagName, type) => inTextBox({ tagName, type });
+  assert.ok(at('INPUT', 'search') && at('INPUT', 'password') && at('TEXTAREA', 'textarea'));
+  assert.ok(!at('CANVAS') && !at('BODY') && !at('BUTTON', 'submit') && !at('INPUT', 'checkbox') && !at('INPUT', 'range'));
 });
