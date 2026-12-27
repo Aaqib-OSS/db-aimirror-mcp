@@ -433,6 +433,59 @@ test('describe_table returns accurate composite FKs, handles duplicate constrain
   }
 });
 
+test('describe_table describes a materialized view like a table with the same columns', async () => {
+  await admin.query(`
+    DROP ROLE IF EXISTS mcp_test_reader;
+    CREATE DOMAIN mcp_test.short_text AS varchar(7);
+    CREATE DOMAIN mcp_test.int_list AS int[];
+    CREATE TYPE mcp_test.mood AS ENUM ('good', 'bad');
+    CREATE TABLE mcp_test.mv_source (
+      id int, big bigint, price numeric(10,2), free numeric, ratio real, code varchar(20), fixed char(3), body text, day date,
+      at timestamptz(3), tags text[], doc jsonb, mood mcp_test.mood, moods mcp_test.mood[], short mcp_test.short_text,
+      list mcp_test.int_list, whole mcp_test.items, name name, "Odd name" uuid
+    );
+    CREATE MATERIALIZED VIEW mcp_test.mv AS SELECT * FROM mcp_test.mv_source;
+    CREATE UNIQUE INDEX mv_id ON mcp_test.mv (id);
+    CREATE VIEW mcp_test.plain_view AS SELECT id FROM mcp_test.mv_source;
+    CREATE ROLE mcp_test_reader LOGIN PASSWORD 'reader';
+    GRANT USAGE ON SCHEMA mcp_test TO mcp_test_reader;
+  `);
+  const parse = (r) => JSON.parse(r.content[0].text);
+  const describe = (server, table) => server.call('describe_table', { schema: 'mcp_test', table });
+  const url = new URL(DATABASE_URL);
+  url.username = 'mcp_test_reader';
+  url.password = 'reader';
+  const reader = await startServer(24119, { DATABASE_URL: url.href });
+  try {
+    const source = parse(await describe(ro, 'mv_source'));
+    const view = parse(await describe(ro, 'mv'));
+    assert.equal(source.columns.length, 19);
+    assert.deepEqual(view.columns, source.columns);
+    assert.deepEqual(view.indexes.map((i) => i.name), ['mv_id']);
+    assert.deepEqual([view.primary_key, view.foreign_keys, view.triggers, view.rls_policies], [[], [], [], []]);
+    assert.deepEqual(parse(await describe(ro, 'plain_view')).columns.map((c) => c.column_name), ['id']);
+
+    // As with a table, a role that may not use it does not see it.
+    for (const table of ['mv', 'mv_source', 'nothing']) {
+      const r = await describe(reader, table);
+      assert.ok(r.isError);
+      assert.equal(r.content[0].text, `Table mcp_test.${table} not found.`);
+    }
+    await admin.query('GRANT SELECT (id) ON mcp_test.mv TO mcp_test_reader');
+    assert.deepEqual(parse(await describe(reader, 'mv')).columns.map((c) => c.column_name), ['id']);
+  } finally {
+    await reader.client?.close();
+    reader.child.kill();
+    await admin.query(`
+      DROP TABLE mcp_test.mv_source CASCADE;
+      DROP DOMAIN mcp_test.short_text, mcp_test.int_list;
+      DROP TYPE mcp_test.mood;
+      REVOKE USAGE ON SCHEMA mcp_test FROM mcp_test_reader;
+      DROP ROLE mcp_test_reader;
+    `);
+  }
+});
+
 test('list_sequences returns last_value, or null when unused or unreadable', async () => {
   await admin.query(`
     DROP SEQUENCE IF EXISTS mcp_test.unused_seq;

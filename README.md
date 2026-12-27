@@ -179,7 +179,7 @@ Both transports run simultaneously and share the same tool surface. Each session
 ### Inspection (12)
 - `list_schemas(include_internal?)` — schemas with table counts; hides Supabase-internal schemas by default
 - `list_tables(schema?, include_internal?)`
-- `describe_table(schema, table)` — columns, PK, FKs, indexes, triggers, RLS policies, row estimate
+- `describe_table(schema, table)` — a table, view or materialized view: columns, PK, FKs, indexes, triggers, RLS policies, row estimate
 - `list_indexes(schema?, table?)` — with size
 - `list_functions(schema?)`
 - `list_views(schema?)` — views and materialized views

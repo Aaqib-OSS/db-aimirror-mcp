@@ -26,6 +26,34 @@ function schemaFilter(includeInternal) {
     : `table_schema NOT IN (${HIDDEN_SCHEMAS.map((s) => `'${s}'`).join(',')})`;
 }
 
+// information_schema.columns leaves materialized views out, so this gives their columns in the
+// same form, and like that view only to roles that may use them.
+const MATVIEW_COLUMNS = `
+  SELECT a.attname AS column_name,
+         CASE
+           WHEN base.typelem <> 0 AND base.typlen = -1 THEN 'ARRAY'
+           WHEN base.typnamespace = 'pg_catalog'::regnamespace THEN format_type(base.oid, NULL)
+           ELSE 'USER-DEFINED'
+         END AS data_type,
+         base.typname AS udt_name,
+         CASE WHEN a.attnotnull OR (t.typtype = 'd' AND t.typnotnull) THEN 'NO' ELSE 'YES' END AS is_nullable,
+         NULL AS column_default,
+         information_schema._pg_char_max_length(k.type, k.mod) AS character_maximum_length,
+         information_schema._pg_numeric_precision(k.type, k.mod) AS numeric_precision,
+         information_schema._pg_numeric_scale(k.type, k.mod) AS numeric_scale,
+         a.attnum::int AS ordinal_position
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+  JOIN pg_type t ON t.oid = a.atttypid
+  CROSS JOIN LATERAL (
+    SELECT information_schema._pg_truetypid(a, t) AS type, information_schema._pg_truetypmod(a, t) AS mod
+  ) k
+  JOIN pg_type base ON base.oid = k.type
+  WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'm'
+    AND (pg_has_role(c.relowner, 'USAGE') OR has_column_privilege(c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES'))
+  ORDER BY a.attnum;`;
+
 export function register(mcp, db) {
   mcp.tool(
     'list_schemas',
@@ -87,11 +115,11 @@ export function register(mcp, db) {
 
   mcp.tool(
     'describe_table',
-    'Describe one table: columns with types and defaults, primary key, foreign keys, indexes, triggers, row-level security policies and an estimated row count. '
+    'Describe one table, view or materialized view: columns with types and defaults, primary key, foreign keys, indexes, triggers, row-level security policies and an estimated row count. '
     + 'Call it before you write a query for a table you do not know yet. It reads the structure only, not the rows: use sample_rows for those. An unknown table returns an error.',
     {
       schema: z.string().describe('Schema name, such as "public".'),
-      table: z.string().describe('Table name, without the schema.'),
+      table: z.string().describe('Name of the table or view, without the schema.'),
     },
     async ({ schema, table }) => {
       try {
@@ -194,14 +222,17 @@ export function register(mcp, db) {
           ),
         ]);
 
-        if (columns.rows.length === 0) {
+        const columnRows = columns.rows.length
+          ? columns.rows
+          : (await db.query(MATVIEW_COLUMNS, [schema, table])).rows;
+        if (columnRows.length === 0) {
           return err(`Table ${schema}.${table} not found.`);
         }
 
         return ok({
           schema,
           table,
-          columns: columns.rows,
+          columns: columnRows,
           primary_key: pk.rows.map((r) => r.column_name),
           foreign_keys: fks.rows,
           indexes: indexes.rows,
