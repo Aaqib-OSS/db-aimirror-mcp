@@ -216,7 +216,7 @@ function relaxAcceptHeader(req, _res, next) {
   next();
 }
 
-app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
+app.all('/mcp', auth, relaxAcceptHeader, express.json({ limit: '2mb' }), async (req, res) => {
   try {
     const sessionId = req.headers['mcp-session-id'];
     let transport;
@@ -261,6 +261,21 @@ app.all('/mcp', auth, relaxAcceptHeader, express.json(), async (req, res) => {
       });
     }
   }
+});
+
+// express.json() reports a too-large body (413) or broken JSON (400) by calling
+// next(err). Express then sends its HTML page, so answer with JSON-RPC instead.
+app.use('/mcp', (err, _req, res, next) => {
+  if (!err.type?.startsWith('entity.') || res.headersSent) return next(err);
+  const parse = err.type === 'entity.parse.failed';
+  res.status(err.status || 400).json({
+    jsonrpc: '2.0',
+    error: {
+      code: parse ? -32700 : -32600,
+      message: parse ? 'Parse error: request body is not valid JSON' : `Invalid request: ${err.message}`,
+    },
+    id: null,
+  });
 });
 
 function startHttp() {
