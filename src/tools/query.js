@@ -3,15 +3,22 @@ import { ALLOW_WRITE, MAX_ROWS, readOnlyLimited } from '../db.js';
 import { checkCost, stripComments } from '../safety/cost.js';
 import { describeError, err, ok, ident as quoteIdent } from '../toolkit/common.js';
 
-const csvCell = (v) => {
+// PostgreSQL numeric types can arrive as strings (numeric, bigint and money), so use the
+// field's type OID to tell a negative number from text a spreadsheet would run as a formula.
+const NUMERIC_OIDS = new Set([20, 21, 23, 700, 701, 790, 1700]); // int8, int2, int4, float4, float8, money, numeric
+const csvCell = (v, dataTypeID) => {
   if (v === null || v === undefined) return '';
   let s = v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
   // Stop spreadsheets from running a stored value as a formula.
-  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (typeof v === 'string' && !NUMERIC_OIDS.has(dataTypeID) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const toCsv = (r) => [r.fields.map((f) => csvCell(f.name)), ...r.rows.map((row) => r.fields.map((f) => csvCell(row[f.name])))]
-  .map((line) => line.join(',')).join('\n');
+const toCsv = (r) => {
+  // Duplicate column names share one row value, so their type cannot be trusted for it.
+  const duplicated = new Set(r.fields.map((f) => f.name).filter((name, i, names) => names.indexOf(name) !== i));
+  return [r.fields.map((f) => csvCell(f.name)), ...r.rows.map((row) => r.fields.map((f) => csvCell(row[f.name], duplicated.has(f.name) ? undefined : f.dataTypeID)))]
+    .map((line) => line.join(',')).join('\n');
+};
 
 export function register(mcp, db) {
   mcp.tool(

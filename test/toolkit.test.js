@@ -296,7 +296,8 @@ test('MAX_ROWS and csv', async () => {
   assert.deepEqual([r.rows.map((x) => x.id), Boolean(r.truncated)], [[11, 12, 13], true]);
   assert.equal((await c('query', { sql: 'SHOW server_version' })).json.rows.length, 1);
   assert.ok((await c('query', { sql: 'SELECT 1; DROP TABLE mcp_kit.orders' })).isError);
-  assert.equal((await call('query', { sql: `SELECT 1 AS a, 'x,"y"' AS b, '=1+1' AS c, -5 AS d, NULL AS e`, format: 'csv' })).text, `a,b,c,d,e\n1,"x,""y""",'=1+1,-5,`);
+  assert.equal((await call('query', { sql: `SELECT 1 AS a, 'x,"y"' AS b, '=1+1' AS c, -5 AS d, NULL AS e, -5.25::numeric AS f, -5::bigint AS g, -1.5::real AS h, -2.5::double precision AS i, -3::smallint AS j, '-cmd' AS k, -5.25::numeric AS dup, '-cmd' AS dup`, format: 'csv' })).text, `a,b,c,d,e,f,g,h,i,j,k,dup,dup\n1,"x,""y""",'=1+1,-5,,-5.25,-5,-1.5,-2.5,-3,'-cmd,'-cmd,'-cmd`);
+  assert.match((await call('query', { sql: "SELECT '-5.25'::money AS amount, '-cmd' AS note", format: 'csv' })).text, /^amount,note\n"?-.*5[.,]25"?,'-cmd$/);
 });
 
 test('rate limit, expiry and stop file', async () => {
