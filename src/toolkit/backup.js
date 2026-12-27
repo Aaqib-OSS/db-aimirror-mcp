@@ -33,7 +33,8 @@ export function register(mcp) {
         SELECT (SELECT json_object_agg(name, setting) FROM pg_settings WHERE name IN ('archive_mode', 'archive_library', 'archive_timeout', 'wal_level', 'fsync', 'full_page_writes')) AS settings,
           -- The command can hold a password, so only whether it is set leaves the server.
           coalesce(nullif(current_setting('archive_command', true), ''), '(disabled)') <> '(disabled)' AS archive_command,
-          a.last_archived_time, a.last_failed_time, a.failed_count, pg_is_in_recovery() AS replica,
+          -- As JSON a time is always ISO, whatever the DateStyle of the database.
+          to_json(a.last_archived_time) #>> '{}' AS last_archived_time, to_json(a.last_failed_time) #>> '{}' AS last_failed_time, a.failed_count, pg_is_in_recovery() AS replica,
           (SELECT count(*) FROM pg_stat_replication) AS replicas, (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'walsender' AND query ILIKE 'BASE_BACKUP%') AS base_backups
         FROM pg_stat_archiver a`);
       if (s.replica) return ok({ summary: 'This is a replica. Ask the main server: its archiving is what counts.' });

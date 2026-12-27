@@ -165,6 +165,20 @@ const sampleNames = async (args) => {
   return JSON.parse(r.content[0].text).rows.map((row) => row.name);
 };
 
+test('dates and times come back as PostgreSQL writes them, whatever the time zone of the server', async () => {
+  const far = await startServer(24103, { TZ: 'Asia/Kolkata' });
+  await admin.query(`CREATE TABLE mcp_test.moments AS SELECT date '2026-01-15' AS day, timestamp '2026-01-15 10:00:00.123456' AS local,
+    timestamptz '2026-01-15 10:00:00.123456+00' AS moment, ARRAY[date '2026-01-15', NULL] AS days, ARRAY[timestamp '2026-01-15 10:00:00.123456'] AS locals`);
+  const { rows: [{ moment }] } = await admin.query('SELECT moment::text FROM mcp_test.moments');
+  const row = { day: '2026-01-15', local: '2026-01-15 10:00:00.123456', moment, days: ['2026-01-15', null], locals: ['2026-01-15 10:00:00.123456'] };
+  assert.match(moment, /\.123456/);
+  const read = async (tool, args) => JSON.parse((await far.call(tool, args)).content[0].text).rows;
+  assert.deepEqual(await read('query', { sql: 'SELECT * FROM mcp_test.moments' }), [row]);
+  assert.deepEqual(await read('sample_rows', { schema: 'mcp_test', table: 'moments' }), [row]);
+  const csv = (await far.call('query', { sql: 'SELECT day, local, moment FROM mcp_test.moments', format: 'csv' })).content[0].text;
+  assert.equal(csv, `day,local,moment\n${row.day},${row.local},${row.moment}`);
+});
+
 test('sample_rows keeps its limit and order when where ends in a comment', async () => {
   assert.equal((await sampleNames({ where: 'id > 0 --' })).length, 1);
   assert.deepEqual(await sampleNames({ where: 'id > 0 -- all', order_by: "name = 'b' DESC" }), ['b']);

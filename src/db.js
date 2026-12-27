@@ -9,8 +9,22 @@ const mode = String(process.env.ALLOW_WRITE || 'false').toLowerCase();
 export const ALLOW_WRITE = mode === 'true';
 export const APPROVE_WRITE = mode === 'approve';
 
+// The driver turns dates and times into JavaScript dates. Those are in the time
+// zone of this server, so a date can move by a day, and they have no microseconds.
+// Here they stay text, as PostgreSQL writes them.
+const ENDLESS = { infinity: Infinity, '-infinity': -Infinity };
+const asText = (value) => (Array.isArray(value) ? value.map(asText) : ENDLESS[value] ?? value);
+const readList = pg.types.getTypeParser(1009); // text[]
+const asTexts = (value) => asText(readList(value));
+const TIMES = {
+  1082: asText, 1114: asText, 1184: asText, // date, timestamp, timestamptz
+  1182: asTexts, 1115: asTexts, 1185: asTexts, // lists of them
+};
+const types = { getTypeParser: (oid, format) => TIMES[oid] ?? pg.types.getTypeParser(oid, format) };
+
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  types,
   statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000),
 });
 
@@ -21,7 +35,7 @@ pool.on('connect', (client) => timeQueries(client));
 // a replica has its own statistics and its own connections.
 export const REPLICA = Boolean(process.env.READ_DATABASE_URL);
 const readPool = REPLICA
-  ? new Pool({ connectionString: process.env.READ_DATABASE_URL, statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000) })
+  ? new Pool({ connectionString: process.env.READ_DATABASE_URL, types, statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000) })
   : pool;
 if (REPLICA) {
   // Its process numbers mean nothing on the main server, so they are not kept.
