@@ -363,6 +363,7 @@ There are [more than 60 small tasks to pick from](https://github.com/scalingwolf
 <a href="https://github.com/Aarpit688"><img src="https://github.com/Aarpit688.png?size=96" width="48" height="48" alt="Aarpit688" title="Aarpit688"></a>
 <a href="https://github.com/Kartikey22196"><img src="https://github.com/Kartikey22196.png?size=96" width="48" height="48" alt="Kartikey22196" title="Kartikey22196"></a>
 <a href="https://github.com/2300031984"><img src="https://github.com/2300031984.png?size=96" width="48" height="48" alt="2300031984" title="2300031984"></a>
+<a href="https://github.com/blazze-dev"><img src="https://github.com/blazze-dev.png?size=96" width="48" height="48" alt="blazze-dev" title="blazze-dev"></a>
 
 Everyone whose pull request is merged is added here.
 
