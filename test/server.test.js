@@ -258,6 +258,45 @@ test('apply_migration refuses a version that is already recorded, before its SQL
   assert.equal(await count(), before + 2);
 });
 
+test('execute_tx stays all or nothing when a statement tries to end the transaction', async () => {
+  const start = await count();
+  const add = { sql: "INSERT INTO mcp_test.items (name) VALUES ('tx')" };
+  const run = (...sql) => rw.call('execute_tx', { statements: [add, ...sql.map((s) => ({ sql: s })), { sql: 'SELECT 1/0' }] });
+  for (const sql of [
+    'COMMIT', 'begin', 'START TRANSACTION', 'End;', 'ROLLBACK', 'ABORT', 'SAVEPOINT a', 'RELEASE a', "PREPARE TRANSACTION 'a'", "PREPARE /* a */ TRANSACTION 'a'",
+    '-- done\nCOMMIT', '-- done\rCOMMIT', '/* done */ COMMIT', '/* a /* b */ c */ COMMIT', ' ; COMMIT', '/**/;--\n;COMMIT',
+  ]) {
+    const r = await run(sql);
+    assert.ok(r.isError, sql);
+    assert.match(r.content[0].text, /statement 2 starts with [A-Z]+, so nothing was run/, sql);
+    assert.equal(await count(), start, sql);
+  }
+  for (const sql of ['SELECT 1; COMMIT', 'SELECT 1; /* a */ COMMIT']) {
+    const r = await run(sql);
+    assert.match(r.content[0].text, /rolled back at statement 2: cannot insert multiple commands/, sql);
+    assert.equal(await count(), start, sql);
+  }
+});
+
+test('execute_tx commits ordinary statements that only mention these words', async () => {
+  const start = await count();
+  const r = await rw.call('execute_tx', {
+    statements: [
+      { sql: "/* COMMIT */ INSERT INTO mcp_test.items (name) VALUES ('commit');" },
+      { sql: 'INSERT INTO mcp_test.items (name) VALUES ($1) RETURNING name', params: ['rollback'] },
+      { sql: "DELETE FROM mcp_test.items WHERE name IN ('commit', 'rollback')" },
+      { sql: 'PREPARE tx_test AS SELECT 1' },
+      { sql: 'DEALLOCATE tx_test' },
+    ],
+  });
+  assert.ok(!r.isError, r.content[0].text);
+  const { committed, results } = JSON.parse(r.content[0].text.match(/\{[\s\S]*\}/)[0]);
+  assert.equal(committed, true);
+  assert.deepEqual(results.slice(0, 3).map((x) => x.rowCount), [1, 1, 2]);
+  assert.deepEqual(results[1].rows, [{ name: 'rollback' }]);
+  assert.equal(await count(), start);
+});
+
 test('apply_migration refuses transaction commands, and a failed migration leaves nothing', async () => {
   const before = await count();
   const apply = (sql) => rw.call('apply_migration', { version: 'tx', sql, record: false });

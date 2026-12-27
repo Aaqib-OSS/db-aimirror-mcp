@@ -231,7 +231,7 @@ Both transports run simultaneously and share the same tool surface. Each session
 
 ### Mutation (7, requires `ALLOW_WRITE=true`)
 - `execute(sql, params?)` — execute any SQL, returns rowCount + RETURNING rows
-- `execute_tx(statements[])` — array of `{sql, params}` in a single transaction; rolls back on first error
+- `execute_tx(statements[])` — array of `{sql, params}` in a single transaction; rolls back on first error. One statement per entry, without `BEGIN`, `COMMIT` or `ROLLBACK`
 - `insert_row(schema, table, values, returning?)`
 - `update_rows(schema, table, set, where, where_params?, returning?)` — `where` required
 - `delete_rows(schema, table, where, where_params?, returning?)` — `where` required

@@ -17,6 +17,34 @@ function buildInsertClause(values, startIndex = 1) {
   };
 }
 
+const TRANSACTION_WORDS = ['begin', 'start', 'commit', 'end', 'rollback', 'abort', 'savepoint', 'release', 'prepare'];
+
+// The first word that PostgreSQL would run. Empty statements and comments may
+// come before it, and a comment may contain another one.
+function firstWord(sql) {
+  let rest = sql;
+  for (;;) {
+    rest = rest.replace(/^[\s;]+/, '').replace(/^--[^\r\n]*/, '');
+    if (rest.startsWith('/*')) {
+      let depth = 0;
+      let end = rest.length;
+      for (const mark of rest.matchAll(/\/\*|\*\//g)) {
+        depth += mark[0] === '/*' ? 1 : -1;
+        if (depth === 0) {
+          end = mark.index + 2;
+          break;
+        }
+      }
+      rest = rest.slice(end);
+    } else if (!/^(?:[\s;]|--)/.test(rest)) {
+      const word = /^\w*/.exec(rest)[0].toLowerCase();
+      // PREPARE name AS ... is an ordinary statement; only PREPARE TRANSACTION
+      // ends the transaction.
+      return word === 'prepare' && firstWord(rest.slice(word.length)) !== 'transaction' ? '' : word;
+    }
+  }
+}
+
 export function register(mcp, db, pool) {
   mcp.tool(
     'execute',
@@ -41,7 +69,8 @@ export function register(mcp, db, pool) {
 
   mcp.tool(
     'execute_tx',
-    'Run an array of SQL statements in a single transaction. All-or-nothing: rolls back on the first error.',
+    'Run an array of SQL statements in a single transaction. All-or-nothing: rolls back on the first error. '
+    + 'Put one statement in each entry, without BEGIN, COMMIT or ROLLBACK.',
     {
       statements: z.array(
         z.object({
@@ -51,12 +80,19 @@ export function register(mcp, db, pool) {
       ).min(1),
     },
     async ({ statements }) => {
+      const own = statements.findIndex(({ sql }) => TRANSACTION_WORDS.includes(firstWord(sql)));
+      if (own !== -1) {
+        return err(`execute_tx: statement ${own + 1} starts with ${firstWord(statements[own].sql).toUpperCase()}, so nothing was run. `
+          + 'All statements already run in one transaction. Remove BEGIN, COMMIT, ROLLBACK, SAVEPOINT and similar.');
+      }
       const client = await pool.connect();
       const results = [];
       try {
         await client.query('BEGIN');
         for (const stmt of statements) {
-          const r = await client.query(stmt.sql, stmt.params || []);
+          // With queryMode 'extended' PostgreSQL refuses two statements in one
+          // text, so a COMMIT cannot come second.
+          const r = await client.query({ text: stmt.sql, values: stmt.params || [], queryMode: 'extended' });
           results.push({
             command: r.command,
             rowCount: r.rowCount,
