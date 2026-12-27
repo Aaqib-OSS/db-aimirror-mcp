@@ -360,6 +360,8 @@ There are [more than 60 small tasks to pick from](https://github.com/scalingwolf
 <a href="https://github.com/ysfce"><img src="https://github.com/ysfce.png?size=96" width="48" height="48" alt="ysfce" title="ysfce"></a>
 <a href="https://github.com/Mahdere2"><img src="https://github.com/Mahdere2.png?size=96" width="48" height="48" alt="Mahdere2" title="Mahdere2"></a>
 <a href="https://github.com/murshid440"><img src="https://github.com/murshid440.png?size=96" width="48" height="48" alt="murshid440" title="murshid440"></a>
+<a href="https://github.com/Aarpit688"><img src="https://github.com/Aarpit688.png?size=96" width="48" height="48" alt="Aarpit688" title="Aarpit688"></a>
+<a href="https://github.com/Kartikey22196"><img src="https://github.com/Kartikey22196.png?size=96" width="48" height="48" alt="Kartikey22196" title="Kartikey22196"></a>
 
 Everyone whose pull request is merged is added here.
 
