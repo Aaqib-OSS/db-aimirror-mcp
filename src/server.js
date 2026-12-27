@@ -308,11 +308,18 @@ try {
 if (MIRROR && process.argv.includes('--stdio')) {
   const host = process.env.MIRROR_HOST || '127.0.0.1';
   const port = Number(process.env.MIRROR_PORT || 3939);
-  const mirror = express().use('/mirror', mirrorRoutes({ createMcpServer })).listen(port, host, () => {
+  let reported = false;
+  const reportUnavailable = (e) => {
+    if (reported) return;
+    reported = true;
+    console.error(`AI Mirror is not available: ${e.message}`);
+  };
+  const mirror = express().use('/mirror', mirrorRoutes({ createMcpServer })).listen(port, host, (e) => {
+    if (e) { reportUnavailable(e); return; }
     console.error(`AI Mirror: http://localhost:${port}/mirror/${process.env.MIRROR_KEY || DEMO ? '' : `#key=${mirrorKey}`}`);
   });
   // A second agent on this computer may have the port already. It still works.
-  mirror.on('error', (e) => console.error(`AI Mirror is not available: ${e.message}`));
+  mirror.on('error', reportUnavailable);
 } else if (MIRROR && !process.env.MIRROR_KEY && !DEMO) {
   console.error('MIRROR=true needs MIRROR_KEY when the server runs over HTTP');
   process.exit(1);
