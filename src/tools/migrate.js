@@ -134,7 +134,8 @@ export function register(mcp, db, { allowWrites = false } = {}) {
           : '';
         return err(`apply_migration rolled back: ${e.message}${hint}`);
       } finally {
-        if (client) client.release();
+        // Discard the connection so a session-level SET cannot leak into later calls.
+        if (client) client.release(true);
       }
     },
   );
