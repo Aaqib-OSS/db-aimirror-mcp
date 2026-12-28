@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports, documentation fixes and new tools are welcome.
+Bug reports, documentation fixes and new tools are welcome. Please be kind to each other: see the [code of conduct](CODE_OF_CONDUCT.md).
 
 1. For anything larger than a small fix, open an issue first.
 2. Fork the repository and create a branch.
