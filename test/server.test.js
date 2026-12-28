@@ -641,3 +641,24 @@ test('execute_tx does not leak SET into later calls', async () => {
   assert.ok(!next.isError, next.content[0].text);
   assert.notEqual(JSON.parse(next.content[0].text).rows[0].search_path, 'mcp_test');
 });
+
+test('execute and apply_migration do not leak SET into later calls', async () => {
+  const sql = 'SET search_path = mcp_test';
+  for (const [tool, args] of [
+    ['execute', { sql }],
+    ['apply_migration', { version: 'set-leak', sql, record: false }],
+  ]) {
+    const r = await rw.call(tool, args);
+    assert.ok(!r.isError, r.content[0].text);
+    const next = await rw.call('query', { sql: "SELECT current_setting('search_path') AS search_path" });
+    assert.ok(!next.isError, next.content[0].text);
+    assert.notEqual(JSON.parse(next.content[0].text).rows[0].search_path, 'mcp_test', tool);
+  }
+});
+
+test('execute reports a lost connection, and the server keeps running', async () => {
+  const r = await rw.call('execute', { sql: 'SELECT pg_terminate_backend(pg_backend_pid())' });
+  assert.ok(r.isError);
+  const next = await rw.call('execute', { sql: 'SELECT 1 AS one' });
+  assert.ok(!next.isError, next.content[0].text);
+});

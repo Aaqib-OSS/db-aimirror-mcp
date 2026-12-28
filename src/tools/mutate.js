@@ -54,8 +54,12 @@ export function register(mcp, db, pool) {
       params: z.array(z.any()).optional(),
     },
     async ({ sql, params }) => {
+      let client;
       try {
-        const r = await db.query(sql, params || []);
+        client = await pool.connect();
+        // Without a listener, a connection that is lost during the statement stops the server.
+        client.on('error', () => {});
+        const r = await client.query(sql, params || []);
         return ok({
           command: r.command,
           rowCount: r.rowCount,
@@ -63,6 +67,9 @@ export function register(mcp, db, pool) {
         });
       } catch (e) {
         return err(`execute failed: ${e.message}`);
+      } finally {
+        // Discard the connection so a session-level SET cannot leak into later calls.
+        client?.release(true);
       }
     },
   );
@@ -105,7 +112,7 @@ export function register(mcp, db, pool) {
         try { await client.query('ROLLBACK'); } catch {}
         return err(`execute_tx rolled back at statement ${results.length + 1}: ${e.message}`);
       } finally {
-        // Discard the connection so a session-level SET cannot leak into later calls. 
+        // Discard the connection so a session-level SET cannot leak into later calls.
         client.release(true);
       }
     },
