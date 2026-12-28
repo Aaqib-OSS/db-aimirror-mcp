@@ -67,13 +67,29 @@ const INDIAN_MOBILE = rule(START, String.raw`0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d
 const isJson = (s) => {
   try { JSON.parse(s); return true; } catch { return false; }
 };
-const countQuotes = (s) => (s.match(/(?<!\\)(?:\\\\)*"/g) || []).length;
-const isJsonValue = (whole, offset, length) => /[:,\[]\s*$/.test(whole.slice(0, offset))
-  && /^\s*[,\]}]/.test(whole.slice(offset + length))
-  && countQuotes(whole.slice(0, offset)) % 2 === 0;
+// Remembers how far it has read, so a result with many matches is read once per rule, not once per match.
+const jsonValueFinder = () => {
+  let text;
+  let pos = 0;
+  let inString = false;
+  return (whole, offset, length) => {
+    if (whole !== text || offset < pos) { text = whole; pos = 0; inString = false; }
+    for (; pos < offset; pos++) {
+      if (whole[pos] === '\\') pos++;
+      else if (whole[pos] === '"') inString = !inString;
+    }
+    if (inString) return false;
+    let before = offset - 1;
+    while (/\s/.test(whole[before] ?? '')) before--;
+    let after = offset + length;
+    while (/\s/.test(whole[after] ?? '')) after++;
+    return ':,['.includes(whole[before] ?? ' ') && ',]}'.includes(whole[after] ?? ' ');
+  };
+};
 
 export function maskText(text) {
   const input = String(text);
+  const isJsonValue = jsonValueFinder();
   let json;
   // Quotes a label when the match is a bare value of JSON text, and leaves it as it is otherwise.
   const hide = (m, args, label) => {
