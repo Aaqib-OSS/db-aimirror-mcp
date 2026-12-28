@@ -105,7 +105,8 @@ export function register(mcp, db, pool) {
         try { await client.query('ROLLBACK'); } catch {}
         return err(`execute_tx rolled back at statement ${results.length + 1}: ${e.message}`);
       } finally {
-        client.release();
+        // Discard the connection so a session-level SET cannot leak into later calls. 
+        client.release(true);
       }
     },
   );

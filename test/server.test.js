@@ -623,3 +623,21 @@ test('the migration tools quote every name they are given', async () => {
     assert.match(r.content[0].text, /does not exist/, tool);
   }
 });
+
+
+test('execute_tx does not leak SET into later calls', async () => {
+  const r = await rw.call('execute_tx', {
+    statements: [
+      { sql: 'SET search_path = mcp_test' },
+      { sql: "SELECT current_setting('search_path') AS search_path" },
+    ],
+  });
+  assert.ok(!r.isError, r.content[0].text);
+  const { results } = JSON.parse(r.content[0].text.match(/\{[\s\S]*\}/)[0]);
+  assert.deepEqual(results[1].rows, [{ search_path: 'mcp_test' }]);
+  const next = await rw.call('query', {
+    sql: "SELECT current_setting('search_path') AS search_path",
+  });
+  assert.ok(!next.isError, next.content[0].text);
+  assert.notEqual(JSON.parse(next.content[0].text).rows[0].search_path, 'mcp_test');
+});
