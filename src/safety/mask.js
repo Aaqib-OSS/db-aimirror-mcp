@@ -61,8 +61,27 @@ const PAN = rule(startsAfter('[A-Z0-9]'), String.raw`(\d{2})?[A-Z]{3}[ABCFGHJLPT
 const PHONE = rule(startsAfter(String.raw`[\w.+-]`), String.raw`\+\d(?:[ -]?\d){8,14}(?![\w-])`);
 const INDIAN_MOBILE = rule(START, String.raw`0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)`);
 
+// A bare JSON number (no quotes) can match a rule that masks digits. Its label is not a
+// JSON number, so it must be quoted, or the JSON stops being valid. Only a value outside a
+// string, in JSON text, is quoted; plain text and numbers inside strings are left as they are.
+const isJson = (s) => {
+  try { JSON.parse(s); return true; } catch { return false; }
+};
+const countQuotes = (s) => (s.match(/(?<!\\)(?:\\\\)*"/g) || []).length;
+const isJsonValue = (whole, offset, length) => /[:,\[]\s*$/.test(whole.slice(0, offset))
+  && /^\s*[,\]}]/.test(whole.slice(offset + length))
+  && countQuotes(whole.slice(0, offset)) % 2 === 0;
+
 export function maskText(text) {
-  return String(text)
+  const input = String(text);
+  let json;
+  // Quotes a label when the match is a bare value of JSON text, and leaves it as it is otherwise.
+  const hide = (m, args, label) => {
+    const [offset, whole] = args.slice(-2);
+    json ??= isJson(input);
+    return json && isJsonValue(whole, offset, m.length) ? `"${label}"` : label;
+  };
+  return input
     // Secrets with a clear shape. These run first so a later, looser
     // pattern cannot partially rewrite (and thereby expose) one.
     .replace(/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g,
@@ -77,14 +96,14 @@ export function maskText(text) {
     // never 00 and the serial never 0000.
     .replace(SSN, '[SSN hidden]')
     // Payment cards: 13-19 digits that pass the Luhn check.
-    .replace(CARD, (m) => {
+    .replace(CARD, (m, ...a) => {
       const d = m.replace(/\D/g, '');
-      return luhnValid(d) ? `[card hidden, ends ${last4(d)}]` : m;
+      return luhnValid(d) ? hide(m, a, `[card hidden, ends ${last4(d)}]`) : m;
     })
     // Aadhaar: 12 digits, first is 2-9, Verhoeff check digit.
-    .replace(AADHAAR, (m) => {
+    .replace(AADHAAR, (m, ...a) => {
       const d = m.replace(/\D/g, '');
-      return verhoeffValid(d) ? `XXXX XXXX ${last4(d)}` : m;
+      return verhoeffValid(d) ? hide(m, a, `XXXX XXXX ${last4(d)}`) : m;
     })
     // PAN: the fourth letter is the holder type. A GSTIN contains a PAN.
     .replace(PAN,
@@ -95,6 +114,6 @@ export function maskText(text) {
     // digit. Ungrouped nine digits and wrong check digits are left alone.
     // 0- and 8-series are masked too: CRA tax and business numbers. After PHONE, so an international
     // number ending in a SIN-shaped group is masked whole as a phone.
-    .replace(SIN, (m) => (luhnValid(m.replace(/\D/g, '')) ? '[SIN hidden]' : m))
-    .replace(INDIAN_MOBILE, '[phone hidden]');
+    .replace(SIN, (m, ...a) => (luhnValid(m.replace(/\D/g, '')) ? hide(m, a, '[SIN hidden]') : m))
+    .replace(INDIAN_MOBILE, (m, ...a) => hide(m, a, '[phone hidden]'));
 }
