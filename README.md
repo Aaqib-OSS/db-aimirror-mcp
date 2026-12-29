@@ -193,7 +193,7 @@ Both transports run simultaneously and share the same tool surface. Each session
 - `list_extensions`
 
 ### Query (5)
-- `query(sql, params?, format?)` — `format` can be `csv`; execute a SQL statement (read-only unless `ALLOW_WRITE=true`)
+- `query(sql, params?, format?)` — `format` can be `csv`; execute a SQL statement (read-only unless `ALLOW_WRITE=true`). Binary data (`bytea`) is shown as its size, such as `(3 bytes)`
 - `sample_rows(schema, table, limit≤1000, where?, order_by?)`
 - `row_count(schema, table, where?)`
 - `explain(sql, analyze?, verbose?, format?)`
