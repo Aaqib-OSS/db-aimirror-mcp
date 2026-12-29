@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { pool } from '../db.js';
 import { askPerson, canAsk } from '../safety/ask.js';
-import { err, guarded, ident, ok, rows, tableColumns, USER_SCHEMAS } from './common.js';
+import { err, guarded, ident, ok, requireSchema, rows, tableColumns, USER_SCHEMAS } from './common.js';
 
 const BIG_TABLE = 100_000;
 
@@ -122,6 +122,7 @@ export function register(mcp, { approvals }) {
     + 'It names what differs, not how: call describe_table on both for that. Rows and functions are not compared. Use migration_diff to compare the migrations that ran.',
     { schema: z.string().describe('Schema name, such as "public".'), compare_with: z.record(z.string(), z.string()).optional().describe('The "objects" value that schema_snapshot returned on the other database, unchanged: table, view and enum names with their fingerprints.') },
     guarded('schema_snapshot', async ({ schema, compare_with }) => {
+      await requireSchema(schema);
       const objects = await snapshot(schema);
       if (!compare_with) return ok({ schema, objects });
       const here = Object.keys(objects);

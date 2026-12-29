@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { readQuery } from '../db.js';
 import { maskText } from '../safety/mask.js';
-import { dataRows as rows, guarded, ident, ok, tableColumns } from './common.js';
+import { dataRows as rows, guarded, ident, ok, requireSchema, tableColumns } from './common.js';
 
 const SCAN_LIMIT = 100_000;
 // PostgreSQL groups oid with numbers, but object identifiers cannot be cast to numeric.
@@ -143,6 +144,7 @@ export function register(mcp) {
       check_missing: z.boolean().optional().default(false).describe('Count the rows that point to nothing, for the guessed relationships only. It reads whole tables, so it is slow on large ones.'),
     },
     guarded('relationships', async ({ schema, diagram, check_missing }) => {
+      await requireSchema(schema, readQuery);
       const declared = await rows(`SELECT c.relname AS table, r.relname AS ref_table, k.conname AS name, pg_get_constraintdef(k.oid) AS definition
         FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class r ON r.oid = k.confrelid JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE k.contype = 'f' AND n.nspname = $1 AND k.conparentid = 0 ORDER BY 1, 2`, [schema]);

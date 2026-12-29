@@ -178,6 +178,8 @@ Both transports run simultaneously and share the same tool surface. Each session
 
 ## MCP tools
 
+In PostgreSQL, `list_tables`, `check_access`, `relationships`, and `schema_snapshot` return an error naming any schema you specify that does not exist. An existing empty schema still returns an empty result.
+
 ### Inspection (12)
 - `list_schemas(include_internal?)` — schemas with table counts; hides Supabase-internal schemas by default
 - `list_tables(schema?, include_internal?)`
