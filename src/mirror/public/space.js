@@ -309,13 +309,35 @@ export function draw(ctx, cam, world, scene, size) {
   for (const m of fade > 0.3 ? [] : scene.marks) {
     const [x, y] = cam.project(m.at.x, m.at.y + (m.above ?? 0.16), m.at.z);
     const r = m.current ? 14 : 11;
-    const spot = { x: x - r, y: y - r - 16, w: 2 * r, h: 2 * r };
-    while (!clear(spot) && spot.y > 0) spot.y -= 2 * r + 2;
+    const top = size.top ?? 0;
+    const step = 2 * r + 2;
+    const bottom = (size.bottom ?? height) - 2 * r;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+    const home = { x: clamp(x - r, 2, width - 2 * r - 2), y: clamp(y - r - 16, top, bottom) };
+    let spot = { ...home, w: 2 * r, h: 2 * r };
+    search: for (let column = 0; ; column++) {
+      const sides = column === 0 ? [0] : [column, -column];
+      let any = false;
+      for (const side of sides) {
+        const cx = home.x + side * step;
+        if (cx < 2 || cx > width - 2 * r - 2) continue;
+        any = true;
+        for (let row = 0; home.y - row * step >= top; row++) {
+          spot = { x: cx, y: home.y - row * step, w: 2 * r, h: 2 * r };
+          if (clear(spot)) break search;
+        }
+        for (let row = 1; home.y + row * step <= bottom; row++) {
+          spot = { x: cx, y: home.y + row * step, w: 2 * r, h: 2 * r };
+          if (clear(spot)) break search;
+        }
+      }
+      if (!any) { spot = { ...home, w: 2 * r, h: 2 * r }; break; }
+    }
     used.push(spot);
-    targets.push({ type: 'mark', step: m.step, x, y: spot.y + r, r });
-    if (scene.hover?.type === 'mark' && scene.hover.step === m.step) { ctx.fillStyle = rgb(INK); ctx.beginPath(); ctx.arc(x, spot.y + r, r + 3, 0, 7); ctx.fill(); }
-    ctx.fillStyle = rgb(m.color); ctx.beginPath(); ctx.arc(x, spot.y + r, r, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `${m.current ? 15 : 12}px ${scene.face}`; ctx.fillText(m.label, x, spot.y + r + 1);
+    targets.push({ type: 'mark', step: m.step, x: spot.x + r, y: spot.y + r, r });
+    if (scene.hover?.type === 'mark' && scene.hover.step === m.step) { ctx.fillStyle = rgb(INK); ctx.beginPath(); ctx.arc(spot.x + r, spot.y + r, r + 3, 0, 7); ctx.fill(); }
+    ctx.fillStyle = rgb(m.color); ctx.beginPath(); ctx.arc(spot.x + r, spot.y + r, r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `${m.current ? 15 : 12}px ${scene.face}`; ctx.fillText(m.label, spot.x + r, spot.y + r + 1);
   }
   labels.sort((a, b) => b.now - a.now || b.strong - a.strong || a.depth - b.depth);
   for (const { n, strong, now } of labels) {
