@@ -1,6 +1,8 @@
 import pg from 'pg';
 import { timeQueries } from './clock.js';
+import { numberSetting } from './setting.js';
 const { Pool } = pg;
+const STATEMENT_TIMEOUT = numberSetting('STATEMENT_TIMEOUT_MS', 30000);
 
 // false (default)  every statement runs read-only
 // "approve"        the only write tool is change_with_approval, which asks a person first
@@ -25,7 +27,7 @@ const types = { getTypeParser: (oid, format) => TIMES[oid] ?? pg.types.getTypePa
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   types,
-  statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000),
+  statement_timeout: STATEMENT_TIMEOUT,
 });
 
 pool.on('connect', (client) => timeQueries(client));
@@ -35,7 +37,7 @@ pool.on('connect', (client) => timeQueries(client));
 // a replica has its own statistics and its own connections.
 export const REPLICA = Boolean(process.env.READ_DATABASE_URL);
 const readPool = REPLICA
-  ? new Pool({ connectionString: process.env.READ_DATABASE_URL, types, statement_timeout: Number(process.env.STATEMENT_TIMEOUT_MS || 30000) })
+  ? new Pool({ connectionString: process.env.READ_DATABASE_URL, types, statement_timeout: STATEMENT_TIMEOUT })
   : pool;
 if (REPLICA) {
   // Its process numbers mean nothing on the main server, so they are not kept.
@@ -78,7 +80,7 @@ async function readOn(client, text, params) {
   }
 }
 
-export const MAX_ROWS = Number(process.env.MAX_ROWS || 0);
+export const MAX_ROWS = numberSetting('MAX_ROWS', 0);
 
 // Like readOnlyQuery, but fetches at most `limit` rows through a cursor, so a
 // huge result is never loaded into memory. Only for statements that return rows.
