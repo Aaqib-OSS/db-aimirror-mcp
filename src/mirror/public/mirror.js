@@ -303,7 +303,7 @@ function frame(now) {
   const actor = wolf && step ? wolfActor(now, t, jump, busy, step, blink) : undefined;
   if (sling?.target) arcs.push({ from: spotOn(home()), to: spotOn(sling.target), color: [224, 98, 62], alpha: 0.95, width: 4, progress: 1, dots: true });
   const light = step && !wolf ? { ...(ease < 1 ? p : target), color: COLORS[kind(step)], pulse: busy ? (Math.sin(now / 220) + 1) / 2 : 0 } : null;
-  targets = draw(ctx, cam, world, { open, actor, hover: sling?.target ? { type: 'block', id: sling.target } : pointed, touched, arcs, marks: marks.reverse(), light, face: getComputedStyle(document.body).fontFamily }, { width: canvas.clientWidth, height: canvas.clientHeight, bottom: freeBottom });
+  targets = draw(ctx, cam, world, { open, actor, hover: sling?.target ? { type: 'block', id: sling.target } : pointed, touched, arcs, marks: marks.reverse(), light, face: getComputedStyle(document.body).fontFamily }, { width: canvas.clientWidth, height: canvas.clientHeight, top: freeTop, bottom: freeBottom });
 }
 
 let blinked = false;

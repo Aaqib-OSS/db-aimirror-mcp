@@ -11,8 +11,39 @@ import { series, ticks } from '../src/mirror/public/chart.js';
 import { inTextBox } from '../src/mirror/public/details.js';
 import { report } from '../src/mirror/public/report.js';
 import { usage } from '../src/mirror/public/usage.js';
-import { arrange, choose, findTables, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
+import { arrange, Camera, choose, draw, findTables, inside, layersOf, pace, pick, settle } from '../src/mirror/public/space.js';
 import { aim, LAND, leap, react, REACT_MS, REACTIONS } from '../src/mirror/public/wolf.js';
+
+test('step numbers on one large table stay readable and never cover the title', () => {
+  for (const [width, height, top, bottom] of [[716, 700, 110, 560], [390, 490, 95, 360]]) {
+    const cam = new Camera();
+    cam.resize(width, height, top, bottom);
+    cam.distance = Camera.far(3, width, height);
+    cam.shift = -width / 2 + 90;
+    const node = { id: 'public.big', name: 'big', x: 0, z: 0, h: 2.87, w: 0.46, rows: 1000000 };
+    const ctx = new Proxy({}, {
+      get: (_, prop) => prop === 'createLinearGradient' || prop === 'createRadialGradient'
+        ? () => ({ addColorStop() {} })
+        : prop === 'measureText' ? (text) => ({ width: String(text).length * 7 }) : () => {},
+      set: () => true,
+    });
+    const marks = [1, 2, 3].map((step) => ({
+      step, label: String(step), at: { x: 0, y: node.h + 0.45, z: 0 }, color: [200, 40, 40], current: step === 3,
+    }));
+    const targets = draw(ctx, cam, { nodes: [node], links: [], byId: new Map([[node.id, node]]) },
+      { touched: new Map(), arcs: [], marks, face: 'sans-serif' }, { width, height, top, bottom });
+    const placed = targets.filter((t) => t.type === 'mark');
+    assert.equal(placed.length, 3);
+    for (const m of placed) {
+      assert.ok(m.y - m.r >= top, 'step ' + m.step + ' top ' + (m.y - m.r) + ' covers the title below ' + top + ' at ' + width + 'px');
+      assert.ok(m.x - m.r >= 0 && m.x + m.r <= width, 'step ' + m.step + ' leaves the ' + width + 'px width');
+    }
+    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+      assert.ok(Math.hypot(placed[i].x - placed[j].x, placed[i].y - placed[j].y) >= placed[i].r + placed[j].r,
+        'steps ' + placed[i].step + ' and ' + placed[j].step + ' overlap at ' + width + 'px');
+    }
+  }
+});
 
 const url = process.env.TEST_DATABASE_URL;
 const PORT = 3977;
