@@ -8,7 +8,7 @@ import { describeError, err, ok, ident as quoteIdent } from '../toolkit/common.j
 const NUMERIC_OIDS = new Set([20, 21, 23, 700, 701, 790, 1700]); // int8, int2, int4, float4, float8, money, numeric
 const csvCell = (v, dataTypeID) => {
   if (v === null || v === undefined) return '';
-  let s = v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  let s = Buffer.isBuffer(v) ? `(${v.length} bytes)` : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
   // Stop spreadsheets from running a stored value as a formula.
   if (typeof v === 'string' && !NUMERIC_OIDS.has(dataTypeID) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
