@@ -92,3 +92,15 @@ test('mysql: health', { skip }, async () => {
   assert.ok(h.biggest.some((t) => t.table === 'orders' && t.size > 0));
   assert.match(h.notes.map((n) => n.title).join(), /1 table has no primary key/);
 });
+
+test('mysql: health points out MyISAM tables', { skip }, async () => {
+  await admin.query('DROP TABLE IF EXISTS old_log; CREATE TABLE old_log (id INT PRIMARY KEY) ENGINE=MyISAM');
+  try {
+    const note = (await shop.health()).notes.find((n) => /MyISAM/.test(n.title));
+    assert.equal(note?.title, '1 table uses MyISAM');
+    assert.match(note.text, /old_log/);
+    assert.match(note.text, /ALTER TABLE `old_log` ENGINE=InnoDB/);
+  } finally {
+    await admin.query('DROP TABLE old_log');
+  }
+});

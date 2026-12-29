@@ -127,7 +127,7 @@ export async function open({ id, url }) {
     },
     async health() {
       const [tables, keyless, [limits]] = await Promise.all([
-        read("SELECT table_name AS `table`, coalesce(table_rows, 0) AS `rows`, coalesce(data_length + index_length, 0) AS size, coalesce(data_free, 0) AS unused FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY 3 DESC"),
+        read("SELECT table_name AS `table`, coalesce(table_rows, 0) AS `rows`, coalesce(data_length + index_length, 0) AS size, coalesce(data_free, 0) AS unused, engine AS engine FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY 3 DESC"),
         read("SELECT t.table_name AS name FROM information_schema.tables t LEFT JOIN information_schema.table_constraints c ON c.table_schema = t.table_schema AND c.table_name = t.table_name AND c.constraint_type = 'PRIMARY KEY' WHERE t.table_schema = DATABASE() AND t.table_type = 'BASE TABLE' AND c.table_name IS NULL"),
         read('SELECT @@max_connections AS most'),
       ]);
@@ -135,6 +135,8 @@ export async function open({ id, url }) {
       const notes = [];
       if (open >= limits.most * 0.8) notes.push({ urgent: true, title: `${open} of ${limits.most} connections are in use`, text: 'New visitors are refused when it is full. Look for apps that open connections and keep them.' });
       if (keyless.length) notes.push({ title: `${keyless.length} ${keyless.length === 1 ? 'table has' : 'tables have'} no primary key`, text: `${keyless.slice(0, 5).map((t) => t.name).join(', ')}. Single rows are hard to find or change there, and copying to a replica gets slow.` });
+      const old = tables.filter((t) => t.engine === 'MyISAM');
+      if (old.length) notes.push({ title: `${old.length} ${old.length === 1 ? 'table uses' : 'tables use'} MyISAM`, text: `${old.slice(0, 5).map((t) => t.table).join(', ')}. MyISAM has no transactions and can break in a crash. ALTER TABLE ${quote(old[0].table)} ENGINE=InnoDB changes it. It rebuilds the table, so pick a quiet moment.` });
       const loose = tables.filter((t) => t.unused > 100 * 2 ** 20 && t.unused > t.size);
       if (loose.length) notes.push({ title: `${loose.length} ${loose.length === 1 ? 'table is' : 'tables are'} mostly empty space`, text: `${loose.slice(0, 5).map((t) => t.table).join(', ')}. OPTIMIZE TABLE gives it back. It rebuilds the table, so pick a quiet moment.` });
       return { size: tables.reduce((n, t) => n + Number(t.size), 0), notes, biggest: tables.slice(0, 6).map((t) => ({ table: t.table, rows: Number(t.rows), size: Number(t.size) })) };
