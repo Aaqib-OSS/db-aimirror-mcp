@@ -89,7 +89,7 @@ export function tablesIn(args, everything) {
     if (typeof raw !== 'string') continue;
     const sql = raw.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, ' ');
     const text = args.source ? sql.replace(/`([^`]+)`|\[([^\]]+)\]/g, (_, a, b) => `"${a ?? b}"`) : sql;
-    for (const m of text.matchAll(/\b(?:from|join|into|update|table|only|on|,|truncate(?:\s+table)?)\s*(?:(?:"([^"]+)"|(\w+))\s*\.\s*)?(?:"([^"]+)"|(\w+))/gi)) {
+    for (const m of text.matchAll(/\b(?:from|join|into|update|table|only|on|,|truncate(?:\s+table)?)\s*(?:only\s+)?(?:(?:"([^"]+)"|(\w+))\s*\.\s*)?(?:"([^"]+)"|(\w+))/gi)) {
       add(m[1] ?? m[2]?.toLowerCase(), m[3] ?? m[4]?.toLowerCase());
     }
   }
