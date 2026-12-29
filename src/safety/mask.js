@@ -59,6 +59,8 @@ const AADHAAR = rule(START, String.raw`[2-9]\d{3}([ -]?)\d{4}\1\d{4}(?![\w-]|\.\
 const SIN = rule(START, String.raw`\d{3}([ -])\d{3}\1\d{3}(?![\w-]|\.\d)`);
 const PAN = rule(startsAfter('[A-Z0-9]'), String.raw`(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])`, 'gi');
 const PHONE = rule(startsAfter(String.raw`[\w.+-]`), String.raw`\+\d(?:[ -]?\d){8,14}(?![\w-])`);
+const NI_START = `(?:(?<![\\w.-])(?!(?=[nrtbf])(?<=${ODD})${LETTER})|(?<=${ODD}${LETTER}))`;
+const NI_NUMBER = rule(NI_START, String.raw`(?!(?:BG|GB|NK|KN|TN|NT|ZZ))(?![DFIQUV])[A-Z](?![DFIOQUV])[A-Z](?:\d{6}[A-D]| \d\d \d\d \d\d [A-D])(?![\w-]|\.\d)`, 'gi');
 const INDIAN_MOBILE = rule(START, String.raw`0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)`);
 
 // A bare JSON number (no quotes) can match a rule that masks digits. Its label is not a
@@ -131,5 +133,9 @@ export function maskText(text) {
     // 0- and 8-series are masked too: CRA tax and business numbers. After PHONE, so an international
     // number ending in a SIN-shaped group is masked whole as a phone.
     .replace(SIN, (m, ...a) => (luhnValid(m.replace(/\D/g, '')) ? hide(m, a, '[SIN hidden]') : m))
+    // UK National Insurance numbers: two prefix letters, six digits and a
+    // suffix letter A-D, spaced or unspaced. Some prefix letters and pairs
+    // are never issued, so those shapes are left alone.
+    .replace(NI_NUMBER, '[NI number hidden]')
     .replace(INDIAN_MOBILE, (m, ...a) => hide(m, a, '[phone hidden]'));
 }
