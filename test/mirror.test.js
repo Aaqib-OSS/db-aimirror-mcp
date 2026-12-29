@@ -45,6 +45,31 @@ test('step numbers on one large table stay readable and never cover the title', 
   }
 });
 
+test('step numbers of a table that is out of view do not gather at the edge of the screen', () => {
+  const [width, height, top, bottom] = [1100, 700, 110, 560];
+  const ctx = new Proxy({}, {
+    get: (_, prop) => String(prop).endsWith('Gradient') ? () => ({ addColorStop() {} })
+      : prop === 'measureText' ? (text) => ({ width: String(text).length * 7 }) : () => {},
+    set: () => true,
+  });
+  const node = { id: 'public.big', name: 'big', x: 0, z: 0, h: 2.87, w: 0.46, rows: 1000000 };
+  const marks = [1, 2].map((step) => ({ step, label: String(step), at: { x: 0, y: node.h, z: 0 }, color: [200, 40, 40], current: false }));
+  const drawn = (move) => {
+    const cam = new Camera();
+    cam.resize(width, height, top, bottom);
+    Object.assign(cam, move);
+    cam.update();
+    return draw(ctx, cam, { nodes: [node], links: [], byId: new Map([[node.id, node]]) },
+      { touched: new Map(), arcs: [], marks, face: 'sans-serif' }, { width, height, top, bottom }).filter((t) => t.type === 'mark').length;
+  };
+  assert.equal(drawn({}), 2, 'in view');
+  assert.equal(drawn({ distance: 5 }), 2, 'zoomed in, so that only the top of the block is out of view');
+  assert.equal(drawn({ shift: -900 }), 0, 'left');
+  assert.equal(drawn({ shift: 900 }), 0, 'right');
+  assert.equal(drawn({ ty: 14 }), 0, 'below');
+  assert.equal(drawn({ ty: -14 }), 0, 'above');
+});
+
 const url = process.env.TEST_DATABASE_URL;
 const PORT = 3977;
 const base = `http://127.0.0.1:${PORT}`;
