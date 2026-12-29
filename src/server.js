@@ -280,7 +280,7 @@ app.use('/mcp', (err, _req, res, next) => {
 
 function startHttp() {
   // Express also calls this function when the server cannot start.
-  app.listen(PORT, (e) => {
+  const server = app.listen(PORT, (e) => {
     if (e) {
       console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Set PORT to use another one, for example PORT=${Number(PORT) + 1}` : e.message);
       process.exit(1);
@@ -291,6 +291,29 @@ function startHttp() {
     console.log('Streamable HTTP endpoint:   ALL  /mcp');
     console.log('SSE endpoint (legacy):      GET  /sse  + POST /message');
   });
+
+  // In a container this process is PID 1, which ignores SIGTERM unless it
+  // handles it, so `docker stop` would wait for its 10 s timeout. Open
+  // /sse and /mcp streams are closed here too, or server.close() would wait for them.
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    // If the database does not let go in time, exit anyway.
+    setTimeout(() => process.exit(0), 3000).unref();
+    server.close();
+    server.closeAllConnections();
+    for (const transport of [...sseTransports.values(), ...httpTransports.values()]) {
+      transport.close().catch(() => {});
+    }
+    // The log line tells the test that the pool really closed, not that the 3 s timer ran out.
+    pool.end().catch(() => {}).finally(() => {
+      console.log('Database pool closed.');
+      process.exit(0);
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 // --- stdio transport (the MCP client starts this process itself) ---
