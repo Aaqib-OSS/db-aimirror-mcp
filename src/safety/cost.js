@@ -1,6 +1,7 @@
 import { readOnlyQuery } from '../db.js';
+import { numberSetting } from '../setting.js';
 
-export const MAX_QUERY_COST = Number(process.env.MAX_QUERY_COST || 0);
+export const MAX_QUERY_COST = numberSetting('MAX_QUERY_COST', 0);
 
 export const stripComments = (sql) => sql.replace(/^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/, '');
 

@@ -33,6 +33,7 @@ import { loadSources, POSTGRES } from './sources/index.js';
 import { MIRROR, MIRROR_RESULTS } from './mirror/events.js';
 import { register as registerShow } from './mirror/show.js';
 import { mirrorKey, mirrorRoutes } from './mirror/routes.js';
+import { numberSetting } from './setting.js';
 
 
 const app = express();
@@ -168,7 +169,7 @@ const httpTransports = new Map();
 
 // Most clients never close their session. Without this, each one stays in
 // memory until the process runs out of it.
-const IDLE_MS = Number(process.env.SESSION_IDLE_MINUTES || 60) * 60_000;
+const IDLE_MS = numberSetting('SESSION_IDLE_MINUTES', 60) * 60_000;
 const sessionUse = new WeakMap();
 function markUse(transport, res) {
   const use = sessionUse.get(transport) ?? { open: 0, last: 0 };

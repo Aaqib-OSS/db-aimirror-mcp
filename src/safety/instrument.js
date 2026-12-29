@@ -6,8 +6,9 @@ import { audit, auditing } from './audit.js';
 import { refusal } from './limits.js';
 import { looksLikeOrders } from './orders.js';
 import { maskText as builtInMask } from './mask.js';
+import { flagSetting } from '../setting.js';
 
-export const MASK_PII = process.env.MASK_PII === 'true';
+export const MASK_PII = flagSetting('MASK_PII');
 
 const maskText = (text) => registry.masks.reduce((t, mask) => String(mask(t)), builtInMask(text));
 
