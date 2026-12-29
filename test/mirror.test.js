@@ -221,6 +221,9 @@ test('tables of every statement in execute_tx and of TRUNCATE are found', () => 
   assert.deepEqual(tablesIn({ statements: [{ sql: 'UPDATE orders SET a = 1' }, { sql: 'INSERT INTO items SELECT * FROM leads' }] }, tables), ['public.orders', 'public.items', 'public.leads']);
   assert.deepEqual(tablesIn({ sql: 'TRUNCATE orders' }, tables), ['public.orders']);
   assert.deepEqual(tablesIn({ sql: 'TRUNCATE TABLE orders' }, tables), ['public.orders']);
+  for (const sql of ['TRUNCATE ONLY orders', 'TRUNCATE TABLE ONLY public.orders', 'SELECT * FROM ONLY orders', 'UPDATE ONLY orders SET a = 1', 'ALTER TABLE ONLY orders ADD COLUMN b int']) {
+    assert.deepEqual(tablesIn({ sql }, tables), ['public.orders'], sql);
+  }
 });
 
 test('a large database is reduced to the tables in use and their neighbours', () => {
