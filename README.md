@@ -34,6 +34,8 @@ The [Glama page](https://glama.ai/mcp/servers/scalingwolf/db-aimirror-mcp) shows
 
 Needs Docker. There are two ways to run it.
 
+To report the version you are running, `node src/server.js --version` prints only the version and stops; it needs no settings and no database.
+
 ### Let your MCP client start it (stdio)
 
 Add this to the MCP settings of Claude Desktop, Cursor or another client:
