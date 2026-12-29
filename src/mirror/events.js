@@ -83,11 +83,13 @@ export function tablesIn(args, everything) {
     if (hit) found.add(hit.id);
   };
   if (args?.table && typeof args.table === 'string') add(args.schema, args.table);
-  for (const key of ['sql', 'sql_a', 'sql_b', 'query']) {
-    if (typeof args?.[key] !== 'string') continue;
-    const sql = args[key].replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, ' ');
+  // execute_tx sends its SQL as a list of { sql } statements.
+  const texts = [...['sql', 'sql_a', 'sql_b', 'query'].map((key) => args?.[key]), ...(Array.isArray(args?.statements) ? args.statements.map((s) => s?.sql) : [])];
+  for (const raw of texts) {
+    if (typeof raw !== 'string') continue;
+    const sql = raw.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, ' ');
     const text = args.source ? sql.replace(/`([^`]+)`|\[([^\]]+)\]/g, (_, a, b) => `"${a ?? b}"`) : sql;
-    for (const m of text.matchAll(/\b(?:from|join|into|update|table|only|on|,)\s*(?:(?:"([^"]+)"|(\w+))\s*\.\s*)?(?:"([^"]+)"|(\w+))/gi)) {
+    for (const m of text.matchAll(/\b(?:from|join|into|update|table|only|on|,|truncate(?:\s+table)?)\s*(?:(?:"([^"]+)"|(\w+))\s*\.\s*)?(?:"([^"]+)"|(\w+))/gi)) {
       add(m[1] ?? m[2]?.toLowerCase(), m[3] ?? m[4]?.toLowerCase());
     }
   }

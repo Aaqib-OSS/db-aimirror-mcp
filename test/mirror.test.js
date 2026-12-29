@@ -216,6 +216,13 @@ test('tables are found in SQL, not in comments or text', () => {
   assert.deepEqual(tablesIn({ schema: 'public', table: 'items' }, tables), ['public.items']);
 });
 
+test('tables of every statement in execute_tx and of TRUNCATE are found', () => {
+  const tables = [['public', 'orders'], ['public', 'items'], ['public', 'leads']].map(([schema, name]) => ({ schema, name, id: `${schema}.${name}` }));
+  assert.deepEqual(tablesIn({ statements: [{ sql: 'UPDATE orders SET a = 1' }, { sql: 'INSERT INTO items SELECT * FROM leads' }] }, tables), ['public.orders', 'public.items', 'public.leads']);
+  assert.deepEqual(tablesIn({ sql: 'TRUNCATE orders' }, tables), ['public.orders']);
+  assert.deepEqual(tablesIn({ sql: 'TRUNCATE TABLE orders' }, tables), ['public.orders']);
+});
+
 test('a large database is reduced to the tables in use and their neighbours', () => {
   const tables = Array.from({ length: 900 }, (_, i) => ({ id: `public.t${i}`, name: `t${i}`, schema: 'public', rows: 900 - i, view: false }));
   const graph = { tables, links: [{ source: 'public.t800', target: 'public.t850' }, { source: 'public.t1', target: 'public.t2' }] };
