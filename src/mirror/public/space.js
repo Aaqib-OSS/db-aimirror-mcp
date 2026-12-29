@@ -310,6 +310,8 @@ export function draw(ctx, cam, world, scene, size) {
     const [x, y] = cam.project(m.at.x, m.at.y + (m.above ?? 0.16), m.at.z);
     const r = m.current ? 14 : 11;
     const top = size.top ?? 0;
+    // The table is out of view: its numbers must not gather at the edge of the screen.
+    if (x < 0 || x > width || y > height || cam.project(m.at.x, 0, m.at.z)[1] < top) continue;
     const step = 2 * r + 2;
     const bottom = (size.bottom ?? height) - 2 * r;
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
