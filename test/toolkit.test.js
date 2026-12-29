@@ -147,12 +147,13 @@ test('find_personal_data names columns without returning values', async () => {
 });
 
 test('find_personal_data recognises Social Security and Social Insurance numbers by their form', async () => {
-  await admin.query("CREATE TABLE mcp_kit.staff (code text, number text); INSERT INTO mcp_kit.staff SELECT '234-56-' || (1000 + g), '123-456-782' FROM generate_series(1, 20) g; ANALYZE mcp_kit.staff");
+  await admin.query("CREATE TABLE mcp_kit.staff (code text, number text, ref text); INSERT INTO mcp_kit.staff SELECT '234-56-' || (1000 + g), '123-456-782', 'AB123456C' FROM generate_series(1, 20) g; ANALYZE mcp_kit.staff");
   try {
     const { json } = await call('find_personal_data', { schema: 'mcp_kit' });
     assert.deepEqual(json.columns.filter((c) => c.table === 'staff').map((c) => [c.column, c.reason]), [
       ['code', ['SSN in 20 of 20 sampled values']],
       ['number', ['SIN in 20 of 20 sampled values']],
+      ['ref', ['NI number in 20 of 20 sampled values']],
     ]);
   } finally {
     await admin.query('DROP TABLE mcp_kit.staff');

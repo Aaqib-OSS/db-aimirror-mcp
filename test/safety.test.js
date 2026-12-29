@@ -144,6 +144,47 @@ test('mask: leaves wrong-check-digit SINs and ordinary numbers alone', () => {
   for (const input of unchanged) assert.equal(maskText(input), input);
 });
 
+test('mask: hides UK National Insurance numbers, spaced and unspaced', () => {
+  const cases = {
+    'AB 12 34 56 C': '[NI number hidden]',
+    AB123456C: '[NI number hidden]',
+    'ab 12 34 56 c': '[NI number hidden]',
+    'NI AB 12 34 56 C.': 'NI [NI number hidden].',
+    '{"ni":"AB123456C","other":"AB 12 34 56 C"}':
+      '{"ni":"[NI number hidden]","other":"[NI number hidden]"}',
+  };
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(maskText(input), expected, input);
+  }
+});
+
+test('mask: leaves never-issued NI prefixes and ordinary text alone', () => {
+  const unchanged = [
+    // First prefix letter is never D, F, I, Q, U or V.
+    'DB123456C', 'FB123456C', 'IB123456C',
+    'QB123456C', 'UB123456C', 'VB123456C',
+    // Second prefix letter is never D, F, I, O, Q, U or V.
+    'AD123456C', 'AF123456C', 'AI123456C', 'AO123456C',
+    'AQ123456C', 'AU123456C', 'AV123456C',
+    // These prefix pairs are never issued.
+    'BG123456C', 'GB123456C', 'NK123456C', 'KN123456C',
+    'TN123456C', 'NT123456C', 'ZZ123456C',
+    // Suffix is only A-D, and the shape must stand alone.
+    'AB123456E',
+    'AB12345C',
+    'AB1234567C',
+    'ORD-AB123456C',
+    'AB123456C-01',
+    'AB 12 34 56',
+    'AB12 34 56C',
+    'AB 123456 C',
+    'AB123456C.5',
+    '2026-12-26',
+    'ORD-123456',
+  ];
+  for (const input of unchanged) assert.equal(maskText(input), input, input);
+});
+
 test('mask: a phone ending in a SIN-shaped group stays whole', () => {
   const cases = {
     // The trailing 123 456 782 passes the SIN check digit, so only the
@@ -171,7 +212,7 @@ test('mask: a phone ending in a SIN-shaped group stays whole', () => {
 });
 
 test('mask: hides values that start on a new line inside a JSON result', () => {
-  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890', '123-456-782',
+  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890', '123-456-782', 'AB123456C',
     'ABCPK1234F', '33ABCPK1234F1Z5', `sk_live_${'a1'.repeat(10)}`, `ghp_${'a1'.repeat(18)}`, `eyJ${'a1'.repeat(6)}.${'b2'.repeat(6)}.${'c3'.repeat(6)}`];
   for (const value of values) {
     const hidden = maskText(value);
@@ -180,6 +221,12 @@ test('mask: hides values that start on a new line inside a JSON result', () => {
       const json = maskText(JSON.stringify({ note: `${before}${value}\nbye` }));
       assert.equal(JSON.parse(json).note, `${before}${hidden}\nbye`, json);
     }
+  }
+  // A JSON escape letter plus one letter is not an NI number: masking it
+  // would eat the escape and break the JSON.
+  for (const before of ['\n', '\r', '\t', '\b']) {
+    const json = JSON.stringify({ note: `${before}A123456C` });
+    assert.equal(maskText(json), json, json);
   }
   const order = JSON.stringify({ note: 'first\nORD-123456\n2026-12-26\nname@' });
   assert.equal(maskText(order), order);
