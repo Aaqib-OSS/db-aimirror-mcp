@@ -1,9 +1,9 @@
 #!/usr/bin/env node
+import { VERSION } from './version.js';
 import { DEMO } from './env.js';
 import express from 'express';
 import morgan from 'morgan';
 import crypto, { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
@@ -34,7 +34,6 @@ import { MIRROR, MIRROR_RESULTS } from './mirror/events.js';
 import { register as registerShow } from './mirror/show.js';
 import { mirrorKey, mirrorRoutes } from './mirror/routes.js';
 
-const { version: VERSION } = createRequire(import.meta.url)('../package.json');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
