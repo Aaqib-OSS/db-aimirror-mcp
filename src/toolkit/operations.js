@@ -5,9 +5,196 @@ import { err, guarded, ident, ok, requireSchema, rows, tableColumns, USER_SCHEMA
 
 const BIG_TABLE = 100_000;
 
-const strip = (sql) => sql
-  .replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''").replace(/'(?:[^']|'')*'/g, "''");
+const MAX_DO_DEPTH = 8;
+
+const readDollarTag = (sql, i) => {
+  const m = sql.slice(i).match(/^\$([A-Za-z_][A-Za-z0-9_]*)?\$/);
+  return m ? m[0] : null;
+};
+
+// Advance past a quoted string, dollar-quoted string, or quoted identifier starting at i.
+function scanQuoted(sql, i) {
+  const ch = sql[i];
+  if (ch === "'" || ch === '"') {
+    let j = i + 1;
+    while (j < sql.length) {
+      if (sql[j] === ch) {
+        if (sql[j + 1] === ch) { j += 2; continue; }
+        return j + 1;
+      }
+      j++;
+    }
+    return sql.length;
+  }
+  if (ch === '$') {
+    const tag = readDollarTag(sql, i);
+    if (tag) {
+      const end = sql.indexOf(tag, i + tag.length);
+      return end === -1 ? sql.length : end + tag.length;
+    }
+  }
+  return i;
+}
+
+// Replace SQL comments with spaces and split top-level statements on `;`, preserving string literals intact.
+function splitTopLevel(sql) {
+  const parts = [];
+  let buf = '';
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    if (ch === '-' && sql[i + 1] === '-') {
+      const nl = sql.indexOf('\n', i + 2);
+      i = nl === -1 ? sql.length : nl + 1;
+      buf += ' ';
+      continue;
+    }
+    if (ch === '/' && sql[i + 1] === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < sql.length && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') { depth++; i += 2; }
+        else if (sql[i] === '*' && sql[i + 1] === '/') { depth--; i += 2; }
+        else i++;
+      }
+      buf += ' ';
+      continue;
+    }
+    const end = scanQuoted(sql, i);
+    if (end > i) {
+      buf += sql.slice(i, end);
+      i = end;
+      continue;
+    }
+    if (ch === ';') {
+      const trimmed = buf.trim();
+      if (trimmed) parts.push(trimmed);
+      buf = '';
+      i++;
+      continue;
+    }
+    buf += ch;
+    i++;
+  }
+  const trimmed = buf.trim();
+  if (trimmed) parts.push(trimmed);
+  return parts;
+}
+
+// Replace single-quoted and dollar-quoted literals with `''` while preserving double-quoted identifiers.
+function stripLiterals(sql) {
+  let out = '';
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    const end = scanQuoted(sql, i);
+    if (end > i) {
+      out += ch === '"' ? sql.slice(i, end) : "''";
+      i = end;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+const unquoteLang = (raw) => {
+  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
+    return raw.slice(1, -1).toLowerCase();
+  }
+  return raw.toLowerCase();
+};
+
+function parseDoBlock(rawStmt) {
+  const head = rawStmt.match(/^do\b\s*/i);
+  if (!head) return null;
+  let pos = head[0].length;
+  let language = null;
+
+  const readLang = () => {
+    const lm = rawStmt.slice(pos).match(/^language\s+('(?:[^']|'')*'|"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*)\s*/i);
+    if (!lm) return false;
+    language = unquoteLang(lm[1]);
+    pos += lm[0].length;
+    return true;
+  };
+
+  readLang();
+  let body = null;
+  if (rawStmt[pos] === '$') {
+    const tag = readDollarTag(rawStmt, pos);
+    if (!tag) return null;
+    const end = rawStmt.indexOf(tag, pos + tag.length);
+    if (end === -1) return null;
+    body = rawStmt.slice(pos + tag.length, end);
+    pos = end + tag.length;
+  } else if (rawStmt[pos] === "'") {
+    const end = scanQuoted(rawStmt, pos);
+    if (end <= pos + 1 || rawStmt[end - 1] !== "'") return null;
+    body = rawStmt.slice(pos + 1, end - 1).replace(/''/g, "'");
+    pos = end;
+  } else {
+    return null;
+  }
+
+  pos += rawStmt.slice(pos).match(/^\s*/)[0].length;
+  readLang();
+  if (rawStmt.slice(pos).trim() !== '') return null;
+  return { language: language ?? 'plpgsql', body };
+}
+
+const PLPGSQL_PREFIXES = [
+  /^<<(?:"(?:[^"]|"")*"|\w+)>>\s*/,
+  /^(?:declare|begin)\b\s*/i,
+  /^(?:if|elsif|elseif)\b[\s\S]*?\bthen\b\s*/i,
+  /^else\b\s*/i,
+  /^exception\b\s*/i,
+  /^when\b[\s\S]*?\bthen\b\s*/i,
+  /^case\b[\s\S]*?\bthen\b\s*/i,
+  /^(?:(?:while|for|foreach)\b[\s\S]*?)?\bloop\b\s*/i,
+];
+
+function unwrapPlpgsql(stmt) {
+  let s = stmt.trim();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const re of PLPGSQL_PREFIXES) {
+      const next = s.replace(re, '').trim();
+      if (next !== s) {
+        s = next;
+        changed = true;
+        break;
+      }
+    }
+  }
+  return s;
+}
+
+function collectStatements(sql, inPlpgsql, depth, out, warnings) {
+  for (const raw of splitTopLevel(sql)) {
+    const doBlock = depth < MAX_DO_DEPTH ? parseDoBlock(raw) : null;
+    if (doBlock) {
+      if (doBlock.language === 'plpgsql') {
+        collectStatements(doBlock.body, true, depth + 1, out, warnings);
+      } else {
+        out.push(stripLiterals(raw).trim());
+        warnings.push({
+          statement: out.length,
+          sql: stripLiterals(raw).trim().slice(0, 200),
+          level: 'warning',
+          problem: `This DO block uses language "${doBlock.language}", so its contents were not checked.`,
+          safer: 'Review the block manually before running it.',
+        });
+      }
+      continue;
+    }
+    let cleaned = stripLiterals(raw).trim();
+    if (inPlpgsql) cleaned = unwrapPlpgsql(cleaned);
+    if (cleaned) out.push(cleaned);
+  }
+}
 
 // An UPDATE or DELETE, also one inside WITH, without a WHERE of its own. A WHERE inside a subquery does not limit it.
 function unboundedWrite(sql) {
@@ -59,9 +246,17 @@ const RULES = [
 ];
 
 export function reviewMigration(sql) {
-  const statements = strip(sql).split(';').map((s) => s.trim()).filter(Boolean);
-  const findings = statements.flatMap((s, i) => RULES.filter(([match]) => match.test(s))
-    .map(([, level, problem, safer]) => ({ statement: i + 1, sql: s.slice(0, 200), level, problem, safer })));
+  const statements = [];
+  const findings = [];
+  collectStatements(sql, false, 0, statements, findings);
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    for (const [match, level, problem, safer] of RULES) {
+      if (match.test(s)) {
+        findings.push({ statement: i + 1, sql: s.slice(0, 200), level, problem, safer });
+      }
+    }
+  }
   if (statements.some((s) => /^alter\s+table\b/i.test(s)) && !/\block_timeout\b/i.test(sql)) {
     findings.push({ statement: 0, level: 'info', problem: 'No lock_timeout is set, so waiting for a lock can block everyone behind it.', safer: "Start with SET lock_timeout = '5s' and retry if it fails." });
   }
