@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { err, ok } from '../toolkit/common.js';
+import { err, ok, requireSchema } from '../toolkit/common.js';
 
 const HIDDEN_SCHEMAS = [
   'information_schema',
@@ -93,7 +93,8 @@ export function register(mcp, db) {
       try {
         const params = [];
         let where = schemaFilter(include_internal);
-        if (schema) {
+        if (schema !== undefined) {
+          await requireSchema(schema, db.query);
           params.push(schema);
           where = `table_schema = $1`;
         }

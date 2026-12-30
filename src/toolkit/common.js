@@ -26,6 +26,13 @@ export const guarded = (name, fn) => async (args, extra) => {
   }
 };
 
+export async function requireSchema(schema, query = readOnlyQuery) {
+  const { rows: [row] } = await query(
+    'SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1::text', [schema],
+  );
+  if (!row) throw new Error(`Schema ${JSON.stringify(schema)} does not exist.`);
+}
+
 export async function tableColumns(schema, table) {
   const columns = await rows(`
     SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, t.typcategory AS category, a.attnotnull AS not_null,

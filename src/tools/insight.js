@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { err, ok } from '../toolkit/common.js';
+import { err, ok, requireSchema } from '../toolkit/common.js';
 
 const USER_SCHEMAS = `n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'`;
 
@@ -165,6 +165,7 @@ export function register(mcp, db, { serverCanWrite }) {
     { schema: z.string().optional().describe('Only this schema. Leave it out for all your own schemas.') },
     async ({ schema }) => {
       try {
+        if (schema !== undefined) await requireSchema(schema, db.query);
         const role = (await db.query(`SELECT rolname AS role, rolsuper AS superuser, rolbypassrls AS bypasses_row_security,
           rolcreaterole AS can_create_roles FROM pg_roles WHERE rolname = current_user`)).rows[0];
         const { rows } = await db.query(`

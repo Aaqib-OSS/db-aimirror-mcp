@@ -167,6 +167,40 @@ test('relationships finds undeclared links and broken references', async () => {
   assert.match(r.mermaid, /customers \|\|\.\.o\{ orders/);
 });
 
+for (const name of ['list_tables', 'check_access', 'relationships', 'schema_snapshot']) {
+  test(`${name} reports an unknown schema by name`, async () => {
+    for (const schema of ['MCP_KIT', '']) {
+      const r = await call(name, { schema });
+      assert.equal(r.isError, true, r.text);
+      assert.ok(r.text.includes(`Schema "${schema}" does not exist.`), r.text);
+    }
+  });
+}
+
+test('schema inspection tools accept an existing empty schema', async () => {
+  const schema = 'Kit_Empty';
+  await admin.query('CREATE SCHEMA "Kit_Empty"');
+  try {
+    assert.deepEqual((await call('list_tables', { schema })).json, { tables: [] });
+    assert.deepEqual((await call('check_access', { schema })).json.tables, []);
+    assert.deepEqual((await call('relationships', { schema })).json, { declared: [], likely_but_not_declared: [] });
+    assert.deepEqual((await call('schema_snapshot', { schema })).json, { schema, objects: {} });
+  } finally {
+    await admin.query('DROP SCHEMA "Kit_Empty"');
+  }
+});
+
+test('optional schema filters still list accessible user tables and respect system-schema filtering', async () => {
+  const tables = (await call('list_tables')).json.tables;
+  assert.ok(tables.some((t) => t.table_schema === 'mcp_kit' && t.table_name === 'orders'));
+  assert.ok(!tables.some((t) => t.table_schema === 'pg_catalog'));
+  assert.ok((await call('list_tables', { schema: 'pg_catalog' })).json.tables.some((t) => t.table_name === 'pg_class'));
+
+  const access = (await call('check_access')).json.tables;
+  assert.ok(access.some((t) => t.schema === 'mcp_kit' && t.table === 'orders'));
+  assert.deepEqual((await call('check_access', { schema: 'pg_catalog' })).json.tables, []);
+});
+
 test('check_migration flags risky statements only', async () => {
   const levels = (sql) => reviewMigration(sql).findings.filter((f) => f.statement).map((f) => f.level);
   const risky = {
