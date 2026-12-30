@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { VERSION } from './version.js';
 import { DEMO } from './env.js';
+import { hallRoutes } from './demo/hall.js';
 import express from 'express';
 import morgan from 'morgan';
 import crypto, { randomUUID } from 'node:crypto';
@@ -46,7 +47,7 @@ morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
 app.use(morgan(':remote-addr [:date[iso]] ":method :path" :status :res[content-length] - :response-time ms'));
 
 if (MIRROR) app.use('/mirror', mirrorRoutes({ connect: true, createMcpServer }));
-if (DEMO) app.get('/', (_req, res) => res.redirect('/mirror/'));
+if (DEMO) app.use(hallRoutes());
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });

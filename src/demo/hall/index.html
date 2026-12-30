@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Mirror: see what your AI does</title>
+<meta name="description" content="Your AI works where you can't see it. Pick a mirror and watch it work in a database or on a server. Open source.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Every AI needs a mirror">
+<meta property="og:description" content="Pick a mirror and watch what an AI does in a database or on a server. Open source, nothing to install.">
+<meta property="og:url" content="https://aimirror.thola.ai/">
+<meta property="og:image" content="https://aimirror.thola.ai/hall/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="hall/hall.css">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+</head>
+<body>
+<div id="stage"></div>
+<header id="head"><h1>Every AI needs a mirror</h1><p>Your AI works where you can't see it. Pick a mirror and watch.</p></header>
+<div id="doors">
+  <nav aria-label="Mirrors">
+    <button id="go-db"><b>Databases</b><small>Ask a shop a question</small></button>
+    <button id="go-ssh"><b>Servers</b><small>Fix a broken checkout</small></button>
+    <button id="go-next"><b>What's under the cloth?</b><small>You decide</small></button>
+  </nav>
+  <p>Open source: <a href="https://github.com/scalingwolf/db-aimirror-mcp">database mirror</a> and <a href="https://github.com/scalingwolf/ssh-aimirror-mcp">server mirror</a></p>
+</div>
+<section id="room" aria-live="polite">
+  <header><button id="back">Back to the hall</button><h2 id="name"></h2></header>
+  <div id="glass"></div>
+</section>
+<section id="cover" aria-labelledby="ct">
+  <button id="shut" aria-label="Close">×</button>
+  <h2 id="ct">This one is still empty</h2>
+  <p>Only the wolf is in here. Which AI work would you like to see in this mirror?</p>
+  <form id="ask"><label for="idea">Mirror for</label><input id="idea" placeholder="Gmail, AWS, GitHub" maxlength="60" autocomplete="off"><a class="act" id="send" href="https://github.com/scalingwolf/db-aimirror-mcp/issues/new?title=Mirror%20for%20">Suggest it on GitHub</a></form>
+</section>
+<script src="hall/three.min.js"></script>
+<script type="module" src="hall/hall.js"></script>
+</body>
+</html>

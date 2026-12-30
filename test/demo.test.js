@@ -36,6 +36,23 @@ test('demo: opens without a key and shows only the invented shop', { skip }, asy
   assert.equal((await fetch(`${at}/mcp`, { method: 'POST' })).status, 401, 'agents still need a key');
 });
 
+test('demo: the first page is the hall, and everything it needs is there', { skip }, async () => {
+  const page = await fetch(`${at}/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+  const html = await page.text();
+  const css = await (await fetch(`${at}/hall/hall.css`)).text();
+  const js = await (await fetch(`${at}/hall/hall.js`)).text();
+  const glass = [...js.matchAll(/'((?:db|ssh)\d)'/g)].map((m) => `hall/${m[1]}.jpg`);
+  assert.equal(glass.length, 10);
+  const files = [...html.matchAll(/(?:src|href)="(hall\/[^"]+)"/g), ...css.matchAll(/url\(()([^)]+)\)/g)].map((m) => m[1] || `hall/${m[2]}`);
+  for (const file of [...new Set([...files, ...glass, 'hall/ssh.html', 'hall/share.jpg', 'mirror/wolf.js', 'mirror/'])]) {
+    assert.equal((await fetch(`${at}/${file}`)).status, 200, file);
+  }
+  const simulation = await fetch(`${at}/hall/ssh.html`);
+  assert.match(simulation.headers.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'self'/);
+});
+
 test('demo: every question is answered from real results', { skip }, async () => {
   const [refunds, best, restock, remove] = await Promise.all([0, 1, 2, 3].map((n) => ask(n, `0000000${n}`)));
   assert.match(refunds.answer, /Travel umbrella.*handle broke.*Cloudcover/);
