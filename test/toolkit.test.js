@@ -325,6 +325,24 @@ test('knowledge file: glossary, saved queries and quality rules', async () => {
   assert.deepEqual((await k('run_quality_rules')).json.results.map((r) => [r.passed, r.bad_rows]), [[false, '1'], [true, '0']]);
 });
 
+test('quality rules respect MAX_QUERY_COST, and the other rules still run', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'k-')), 'k.json');
+  await writeFile(file, JSON.stringify({
+    rules: [
+      { name: 'heavy', sql: 'SELECT 1 FROM generate_series(1, 1000000) a, generate_series(1, 1000000) b' },
+      { name: 'positive', sql: 'SELECT 1 FROM mcp_kit.orders WHERE amount <= 0' },
+    ],
+  }));
+  const k = await connect({ KNOWLEDGE_FILE: file, MAX_QUERY_COST: '5000' });
+  const started = Date.now();
+  const r = (await k('run_quality_rules')).json;
+  assert.ok(Date.now() - started < 3000, 'the heavy rule must be refused without running');
+  assert.deepEqual([r.passed, r.total], [1, 2]);
+  assert.equal(r.results[0].passed, false);
+  assert.match(r.results[0].error, /above the limit/);
+  assert.deepEqual([r.results[1].passed, r.results[1].bad_rows], [true, '0']);
+});
+
 test('MAX_ROWS and csv', async () => {
   const c = await connect({ MAX_ROWS: '3' });
   const r = (await c('query', { sql: 'SELECT id FROM mcp_kit.orders WHERE id > $1 ORDER BY id', params: [10] })).json;
