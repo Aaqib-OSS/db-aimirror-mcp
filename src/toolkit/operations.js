@@ -314,10 +314,16 @@ const schemaPrefix = (schema) => {
   return `${slug}-${digest}`;
 };
 
-function isValidSnapshot(data, schema) {
+async function currentDatabase() {
+  const [row] = await rows('SELECT current_database() AS name');
+  return row.name;
+}
+
+function isValidSnapshot(data, schema, database) {
   return data
     && typeof data === 'object'
     && data.schema === schema
+    && data.database === database
     && typeof data.saved_at === 'string'
     && Number.isFinite(Date.parse(data.saved_at))
     && data.objects
@@ -326,7 +332,7 @@ function isValidSnapshot(data, schema) {
     && Object.values(data.objects).every((v) => typeof v === 'string');
 }
 
-function listSnapshots(dir, schema) {
+function listSnapshots(dir, schema, database) {
   const prefix = `${schemaPrefix(schema)}--`;
   let files;
   try {
@@ -340,7 +346,7 @@ function listSnapshots(dir, schema) {
     if (!file.startsWith(prefix) || !file.endsWith('.json')) continue;
     try {
       const data = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-      if (!isValidSnapshot(data, schema)) continue;
+      if (!isValidSnapshot(data, schema, database)) continue;
       items.push({ file, saved_at: data.saved_at, time: Date.parse(data.saved_at), objects: data.objects });
     } catch {
       // Ignore unreadable or corrupted snapshot files so history queries keep working.
@@ -349,7 +355,7 @@ function listSnapshots(dir, schema) {
   return items.sort((a, b) => a.time - b.time || a.file.localeCompare(b.file));
 }
 
-function saveSnapshot(dir, schema, objects, max) {
+function saveSnapshot(dir, schema, database, objects, max) {
   mkdirSync(dir, { recursive: true });
   const saved_at = new Date().toISOString();
   const stamp = saved_at.replace(/[:.]/g, '-');
@@ -357,13 +363,13 @@ function saveSnapshot(dir, schema, objects, max) {
   const target = join(dir, file);
   const tmp = join(dir, `.${file}.${process.pid}.tmp`);
   try {
-    writeFileSync(tmp, JSON.stringify({ schema, saved_at, objects }, null, 2), 'utf8');
+    writeFileSync(tmp, JSON.stringify({ schema, database, saved_at, objects }, null, 2), 'utf8');
     renameSync(tmp, target);
   } catch (e) {
     try { unlinkSync(tmp); } catch {}
     throw e;
   }
-  const all = listSnapshots(dir, schema);
+  const all = listSnapshots(dir, schema, database);
   let removed = 0;
   for (const old of all.slice(0, Math.max(0, all.length - max))) {
     try {
@@ -439,7 +445,9 @@ export function register(mcp, { approvals }) {
     guarded('schema_snapshot', async ({ schema, compare_with, save }) => {
       await requireSchema(schema);
       const objects = await snapshot(schema);
-      const saved = SNAPSHOT_DIR && save ? saveSnapshot(SNAPSHOT_DIR, schema, objects, SNAPSHOT_MAX) : undefined;
+      const saved = SNAPSHOT_DIR && save
+        ? saveSnapshot(SNAPSHOT_DIR, schema, await currentDatabase(), objects, SNAPSHOT_MAX)
+        : undefined;
       if (!compare_with) return ok({ schema, objects, ...(saved ? { saved } : {}) });
       const diff = diffObjects(objects, compare_with);
       return ok({ schema, ...diff, ...(saved ? { saved } : {}) });
@@ -459,9 +467,10 @@ export function register(mcp, { approvals }) {
       guarded('schema_changes', async ({ schema, since }) => {
         const cutoff = parseSince(since);
         await requireSchema(schema);
-        const saved = listSnapshots(SNAPSHOT_DIR, schema);
+        const database = await currentDatabase();
+        const saved = listSnapshots(SNAPSHOT_DIR, schema, database);
         if (!saved.length) {
-          return ok({ schema, since, compared_to: null, message: `No saved snapshots exist for schema "${schema}". Call schema_snapshot with save=true first.` });
+          return ok({ schema, since, compared_to: null, message: `No saved snapshots exist for schema "${schema}" in database "${database}". Call schema_snapshot with save=true first.` });
         }
         const candidates = saved.filter((s) => s.time <= cutoff);
         if (!candidates.length) {

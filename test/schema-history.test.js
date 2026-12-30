@@ -100,19 +100,28 @@ test('schema_snapshot saves names and hashes only, schema_changes diffs and stay
   assert.equal(first.saved.removed, 0);
   const raw = await readFile(join(dir, first.saved.file), 'utf8');
   assert.equal(raw.includes('super-secret-row-value'), false);
+  const database = (await admin.query('SELECT current_database() AS name')).rows[0].name;
   const parsed = JSON.parse(raw);
-  assert.deepEqual(Object.keys(parsed).sort(), ['objects', 'saved_at', 'schema']);
+  assert.deepEqual(Object.keys(parsed).sort(), ['database', 'objects', 'saved_at', 'schema']);
   assert.equal(parsed.schema, 'kit_hist');
+  assert.equal(parsed.database, database);
   for (const h of Object.values(parsed.objects)) assert.match(h, /^[0-9a-f]{32}$/);
 
   // Backdate S1 so date selection is deterministic.
   parsed.saved_at = '2026-12-01T10:00:00.000Z';
   await writeFile(join(dir, first.saved.file), JSON.stringify(parsed, null, 2), 'utf8');
 
-  // Unrelated file and another schema's snapshot must never be pruned by kit_hist saves.
+  // Unrelated files, another schema's snapshot and another database's snapshot must never be compared or pruned by kit_hist saves.
   await writeFile(join(dir, 'unrelated.json'), '{"note":"keep"}', 'utf8');
   const other = (await call('schema_snapshot', { schema: 'kit_hist_other', save: true })).json;
   const prefix = first.saved.file.split('--')[0];
+  const foreignFile = `${prefix}--foreign.json`;
+  await writeFile(join(dir, foreignFile), JSON.stringify({
+    schema: 'kit_hist',
+    database: 'some_other_database',
+    saved_at: '2026-12-01T12:00:00.000Z',
+    objects: { ghost: '0'.repeat(32) },
+  }), 'utf8');
   await writeFile(join(dir, `${prefix}--corrupt.json`), '{not json', 'utf8');
 
   // Mutate kit_hist: alter alpha, drop beta, add gamma.
@@ -141,7 +150,7 @@ test('schema_snapshot saves names and hashes only, schema_changes diffs and stay
 
   // schema_changes must not have added any file.
   const beforeSecondSave = await readdir(dir);
-  assert.equal(beforeSecondSave.filter((f) => f.startsWith(`${prefix}--`) && f !== `${prefix}--corrupt.json`).length, 1);
+  assert.equal(beforeSecondSave.filter((f) => f.startsWith(`${prefix}--`) && f !== `${prefix}--corrupt.json` && f !== foreignFile).length, 1);
 
   // Save two more snapshots (with SCHEMA_SNAPSHOT_MAX=2): oldest kit_hist file is pruned.
   const second = (await call('schema_snapshot', { schema: 'kit_hist', save: true })).json;
@@ -152,6 +161,7 @@ test('schema_snapshot saves names and hashes only, schema_changes diffs and stay
   const files = await readdir(dir);
   assert.ok(files.includes('unrelated.json'));
   assert.ok(files.includes(other.saved.file));
+  assert.ok(files.includes(foreignFile));
   assert.ok(!files.includes(first.saved.file), 'oldest kit_hist snapshot should be removed');
   assert.ok(files.includes(second.saved.file));
   assert.ok(files.includes(third.saved.file));
