@@ -298,7 +298,7 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `ALLOW_WRITE` | `false` | `false`: read-only. `approve`: a person confirms every change. `true`: all write tools and `apply_migration` |
 | `MASK_PII` | `false` | Set to `true` to hide common personal identifiers in results, errors and the audit log |
 | `MAX_QUERY_COST` | _no limit_ | Block reads with a higher estimated planner cost |
-| `MAX_ROWS` | _no limit_ | Most rows `query` returns. Not applied when `ALLOW_WRITE=true` |
+| `MAX_ROWS` | _no limit_ | Most rows `query`, `sample_rows`, `find_text` and `run_saved_query` return (`query` is not capped when `ALLOW_WRITE=true`) |
 | `RATE_LIMIT_PER_MINUTE` | _no limit_ | Most tool calls per minute, for all sessions together |
 | `ACCESS_EXPIRES_AT` | _never_ | Refuse all calls after this time, e.g. `2027-01-31T18:00:00Z` |
 | `STOP_FILE` | _off_ | Refuse all calls while a file exists at this path: an emergency stop |
