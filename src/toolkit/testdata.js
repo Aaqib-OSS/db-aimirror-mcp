@@ -15,7 +15,9 @@ const TEXT = [
   [/status|state/i, pick(['new', 'active', 'closed'])], [/currency/i, pick(['EUR', 'INR', 'USD'])], [/colou?r/i, pick(['blue', 'green', 'red', 'white'])],
 ];
 
-export function valueFor(c) {
+const RANDOM_TAIL = "i || substr(md5(random()::text), 1, 6)";
+
+export function valueFor(c, next = RANDOM_TAIL) {
   if (c.labels) return `${pick(c.labels.map((l) => l.replace(/'/g, "''")))}::${c.type}`;
   const base = c.base;
   if (/^(smallint|integer|bigint)$/.test(base)) {
@@ -39,7 +41,8 @@ export function valueFor(c) {
   if (/\[\]$/.test(c.type)) return `'{}'::${c.type}`;
   if (/^(text|character varying|character|citext)$/.test(base)) {
     // Uniqueness sits at the end, so a short column keeps the part that differs.
-    const tail = "i || substr(md5(random()::text), 1, 6)";
+    // A unique column counts the rows already there, so batches never collide.
+    const tail = c.unique ? next : RANDOM_TAIL;
     const known = TEXT.find(([re]) => re.test(c.name))?.[1].replace('TAIL', tail);
     const max = Number(c.type.match(/\((\d+)\)/)?.[1] ?? 0);
     const text = c.unique && !/e_?mail/i.test(c.name) ? `'${c.name.replace(/'/g, "''").slice(0, 12)}-' || ${tail}` : known ?? `'Example ${c.name.replace(/_/g, ' ').replace(/'/g, "''")} ' || i`;
@@ -74,7 +77,7 @@ export async function testData(schema, table, count) {
       parents.push(c.parent.table);
       const ids = `(SELECT ids FROM ${list})`;
       value = c.unique ? `${ids}[i]` : `${ids}[1 + floor(random() * cardinality(${ids}))::int]`;
-    } else if (!c.parent) value = valueFor(c);
+    } else if (!c.parent) value = valueFor(c, `((SELECT count(*) FROM ${full}) + i)::text`);
     if (value === `MAX_${c.name}`) value = `(SELECT coalesce(max(${ident(c.name)}), 0) FROM ${full}) + i`;
     if (value) { names.push(ident(c.name)); values.push(value); } else if (c.required) yours.push({ column: c.name, type: c.type, why: c.parent ? 'It points at its own table or at several columns.' : 'No example value is known for this type.' });
   }
