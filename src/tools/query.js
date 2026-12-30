@@ -20,6 +20,20 @@ const toCsv = (r) => {
     .map((line) => line.join(',')).join('\n');
 };
 
+const limitNote = (truncated) => (truncated ? `Only the first ${MAX_ROWS} rows are shown.` : undefined);
+
+// Fetch one extra row when MAX_ROWS caps the requested limit so we only
+// report truncation when rows were actually left out.
+async function runCapped(db, buildSql, requested, params) {
+  const limited = MAX_ROWS > 0 && requested > MAX_ROWS;
+  const sql = buildSql(limited ? MAX_ROWS + 1 : requested);
+  await checkCost(sql, params);
+  const r = params === undefined ? await db.query(sql) : await db.query(sql, params);
+  const truncated = limited && r.rows.length > MAX_ROWS;
+  const rows = truncated ? r.rows.slice(0, MAX_ROWS) : r.rows;
+  return { rows, rowCount: rows.length, truncated: limitNote(truncated) };
+}
+
 export function register(mcp, db) {
   mcp.tool(
     'query',
@@ -65,10 +79,12 @@ export function register(mcp, db) {
         const whereClause = where ? `WHERE ${where}` : '';
         const orderClause = order_by ? `ORDER BY ${order_by}` : '';
         // The line breaks end a comment (--) in where or order_by. Otherwise it would hide the LIMIT.
-        const sql = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} ${whereClause}\n${orderClause}\nLIMIT ${Math.min(limit, 1000)};`;
-        await checkCost(sql);
-        const r = await db.query(sql);
-        return ok({ rows: r.rows, rowCount: r.rowCount });
+        const result = await runCapped(
+          db,
+          (n) => `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} ${whereClause}\n${orderClause}\nLIMIT ${n};`,
+          Math.min(limit, 1000),
+        );
+        return ok(result);
       } catch (e) {
         return err(`sample_rows failed: ${e.message}`);
       }
@@ -140,10 +156,13 @@ export function register(mcp, db) {
     },
     async ({ schema, table, column, pattern, limit }) => {
       try {
-        const sql = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} WHERE ${quoteIdent(column)}::text ILIKE $1 LIMIT ${Math.min(limit, 500)};`;
-        await checkCost(sql, [pattern]);
-        const r = await db.query(sql, [pattern]);
-        return ok({ rows: r.rows, rowCount: r.rowCount });
+        const result = await runCapped(
+          db,
+          (n) => `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} WHERE ${quoteIdent(column)}::text ILIKE $1 LIMIT ${n};`,
+          Math.min(limit, 500),
+          [pattern],
+        );
+        return ok(result);
       } catch (e) {
         return err(`find_text failed: ${e.message}`);
       }
