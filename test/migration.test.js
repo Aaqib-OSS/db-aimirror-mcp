@@ -88,3 +88,10 @@ test('check_migration combines top-level and DO block statements with valid indi
   assert.ok(r.statements[indexFinding.statement - 1].toLowerCase().startsWith('create index idx_a'));
   assert.ok(r.statements[dropFinding.statement - 1].toLowerCase().startsWith('drop table old_orders'));
 });
+
+test('check_migration reads backslash escapes in E strings, and does not miss what follows', () => {
+  const after = reviewMigration("SELECT E'it\\'s; ok'; DROP TABLE orders;");
+  assert.ok(after.findings.some((f) => /Deletes the table/i.test(f.problem)));
+  assert.equal(reviewMigration("SELECT E'it\\'; DROP TABLE orders; --';").findings.length, 0);
+  assert.ok(reviewMigration("SELECT 'C:\\'; DROP TABLE orders;").findings.length > 0);
+});
