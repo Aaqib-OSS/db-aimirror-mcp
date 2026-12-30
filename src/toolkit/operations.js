@@ -28,8 +28,11 @@ const readDollarTag = (sql, i) => {
 function scanQuoted(sql, i) {
   const ch = sql[i];
   if (ch === "'" || ch === '"') {
+    // In E'...' a backslash escapes the next character, so \' does not end the string.
+    const escapes = ch === "'" && /[eE]/.test(sql[i - 1] ?? '') && !/[\w$]/.test(sql[i - 2] ?? '');
     let j = i + 1;
     while (j < sql.length) {
+      if (escapes && sql[j] === '\\') { j += 2; continue; }
       if (sql[j] === ch) {
         if (sql[j + 1] === ch) { j += 2; continue; }
         return j + 1;
