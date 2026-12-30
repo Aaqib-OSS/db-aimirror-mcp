@@ -54,7 +54,9 @@ export function register(mcp) {
       const results = [];
       for (const rule of load().rules) {
         try {
-          const r = await readQuery(`SELECT count(*) AS n FROM (${trimSql(rule.sql)}\n) x`);
+          const sql = `SELECT count(*) AS n FROM (${trimSql(rule.sql)}\n) x`;
+          await checkCost(sql);
+          const r = await readQuery(sql);
           results.push({ name: rule.name, description: rule.description, passed: r.rows[0].n === '0', bad_rows: r.rows[0].n });
         } catch (e) {
           results.push({ name: rule.name, description: rule.description, passed: false, error: e.message });
@@ -64,3 +66,4 @@ export function register(mcp) {
     }),
   );
 }
+          
