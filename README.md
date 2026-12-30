@@ -4,7 +4,7 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 <a href="https://www.producthunt.com/products/ai-mirror-2?launch=ai-mirror-4"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1380845&amp;theme=light" alt="AI Mirror on Product Hunt" width="250" height="54"></a>
 
-**[Try the live demo](https://aimirror.thola.ai)** with an invented shop. There's nothing to install.
+**[Try the live demo](https://aimirror.thola.ai/mirror/)** with an invented shop. There's nothing to install.
 
 **See what the agent does.** [The mirror](#the-mirror) shows every step live in 3D, with the reason the agent gives for it.
 
@@ -14,13 +14,13 @@ A self-hosted [MCP](https://modelcontextprotocol.io) server that lets AI agents 
 
 ## Try it in one minute
 
-Open [aimirror.thola.ai](https://aimirror.thola.ai), or run the same demo yourself. No database, no AI and no keys. This starts the mirror with an invented shop and four questions to click:
+Open [aimirror.thola.ai](https://aimirror.thola.ai) and pick **Databases**, or run the same demo yourself. No database, no AI and no keys. This starts the mirror with an invented shop and four questions to click:
 
 ```bash
 docker run --rm -p 3000:3000 ghcr.io/scalingwolf/db-aimirror-mcp:latest --demo
 ```
 
-Open `http://localhost:3000`. The questions and steps are prepared, but every query really runs. Settings for a real database are ignored in this mode.
+Open `http://localhost:3000` and pick **Databases**. The questions and steps are prepared, but every query really runs. Settings for a real database are ignored in this mode.
 
 ## Where it's listed
 

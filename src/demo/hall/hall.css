@@ -1,0 +1,43 @@
+@font-face{font-family:Limelight;src:url(limelight-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:Poppins;src:url(poppins-latin-400-normal.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url(poppins-latin-600-normal.woff2);font-weight:600;font-display:swap}
+:root{color-scheme:dark;--dark:#1a0508;--velvet:#7d0f1b;--cream:#fff1dc;--brass:#e8b563}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--dark);color:var(--cream);font:16px/1.5 Poppins,system-ui,sans-serif;overflow:hidden}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;background:var(--dark) url(still.jpg) center 60%/cover}
+#stage.on{background:var(--dark)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#head{position:fixed;inset:0 0 auto;padding:clamp(20px,5vh,52px) 20px 0;text-align:center;pointer-events:none;transition:opacity .4s}
+h1{font:400 clamp(32px,5.4vw,60px)/1.08 Limelight,Georgia,serif;margin:0 0 10px;text-wrap:balance}
+#head p{margin:0 auto;max-width:34em;text-wrap:balance;color:#f3d9c4}
+#doors{position:fixed;inset:auto 0 0;padding:0 16px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:14px;transition:opacity .4s;pointer-events:none}
+#doors nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;pointer-events:auto}
+#doors nav button{border:1px solid var(--brass);background:#2a090ee6;border-radius:4px;padding:10px 20px;min-height:56px;text-align:left;line-height:1.3}
+#doors nav button small{display:block;font-size:13px;color:#f0c98a}
+#doors nav b{font-weight:600}
+#doors nav button:hover,#doors nav button.hot{background:var(--cream);color:#2a090e}
+#doors nav button:hover small,#doors nav button.hot small{color:#7d0f1b}
+#doors p{margin:0;font-size:14px;color:#e9c9b4;pointer-events:auto;text-align:center}
+.away #head,.away #doors{opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+@media(max-width:560px){#doors nav{width:100%;display:grid;grid-template-columns:1fr 1fr}#doors nav button{padding:10px 14px}#doors nav button:last-child{grid-column:1/-1}}
+#room{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--dark);opacity:0;visibility:hidden;transition:opacity .45s,visibility 0s .45s}
+#room.on{opacity:1;visibility:visible;transition:opacity .45s}
+#room header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 14px;border-bottom:2px solid var(--brass)}
+#room header button,.act{border:1px solid var(--brass);background:none;border-radius:4px;padding:8px 16px;min-height:44px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center}
+#room header button:hover,.act:hover{background:var(--cream);color:#2a090e}
+#room h2{font:400 22px/1.2 Limelight,Georgia,serif;margin:0 auto 0 4px}
+#glass{flex:1;display:grid;position:relative;overflow:hidden}
+#glass iframe{border:0;width:100%;height:100%;background:#080e19}
+#cover{position:fixed;inset:auto auto 20px 20px;width:min(440px,100vw - 40px);background:var(--cream);color:#2a090e;padding:22px 24px;border-radius:6px;box-shadow:0 20px 60px #000a;opacity:0;visibility:hidden;transform:translateY(14px);transition:.35s}
+#cover.on{opacity:1;visibility:visible;transform:none}
+#cover h2{font:400 26px/1.15 Limelight,Georgia,serif;margin:0 40px 8px 0}
+#cover p{margin:0 0 14px}
+#cover form{display:flex;flex-wrap:wrap;gap:10px}
+#cover label{flex:1 1 100%;font-weight:600}
+#cover input{flex:1 1 180px;font:inherit;padding:10px 12px;border:2px solid #7d0f1b;border-radius:4px;background:#fff;color:#2a090e}
+#cover .act{background:#7d0f1b;color:#fff;border-color:#7d0f1b}#cover .act:hover{background:#2a090e;color:#fff}
+#cover #shut{position:absolute;top:8px;right:8px;border:0;background:none;width:44px;height:44px;font-size:24px}
