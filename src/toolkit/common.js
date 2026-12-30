@@ -7,7 +7,8 @@ const jsonValue = function (key, value) {
   if (Buffer.isBuffer(this[key])) return `(${this[key].length} bytes)`;
   return typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
 };
-export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, jsonValue) }] });
+export const json = (data) => JSON.stringify(data, jsonValue);
+export const ok = (data) => ({ content: [{ type: 'text', text: json(data) }] });
 export const err = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
 export const ident = (name) => `"${String(name).replace(/"/g, '""')}"`;
 export const trimSql = (sql) => sql.trim().replace(/;\s*$/, '');

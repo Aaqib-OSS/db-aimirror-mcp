@@ -195,7 +195,7 @@ In PostgreSQL, `list_tables`, `check_access`, `relationships`, and `schema_snaps
 - `list_extensions`
 
 ### Query (5)
-- `query(sql, params?, format?)` — `format` can be `csv`; execute a SQL statement (read-only unless `ALLOW_WRITE=true`)
+- `query(sql, params?, format?)` — `format` can be `csv`; execute a SQL statement (read-only unless `ALLOW_WRITE=true`). Binary data (`bytea`) is shown as its size, such as `(3 bytes)`
 - `sample_rows(schema, table, limit≤1000, where?, order_by?)`
 - `row_count(schema, table, where?)`
 - `explain(sql, analyze?, verbose?, format?)`
@@ -303,6 +303,8 @@ Note the URL ends in `/mcp` (Streamable HTTP), not `/sse`. Antigravity will not 
 | `ACCESS_EXPIRES_AT` | _never_ | Refuse all calls after this time, e.g. `2027-01-31T18:00:00Z` |
 | `STOP_FILE` | _off_ | Refuse all calls while a file exists at this path: an emergency stop |
 | `KNOWLEDGE_FILE` | _off_ | JSON file with your glossary, metrics, saved queries and quality rules |
+| `SCHEMA_SNAPSHOT_DIR` | _off_ | Folder for saved schema snapshots (database name, names and hashes only, no rows). Enables `save=true` on `schema_snapshot` and the read-only `schema_changes` tool. Use a separate folder for each server. |
+| `SCHEMA_SNAPSHOT_MAX` | `50` | Most saved snapshots kept per schema and database in `SCHEMA_SNAPSHOT_DIR` (oldest deleted first) |
 | `PACKS` | _none_ | JSON tool packs, separated by commas. See [docs/extending.md](docs/extending.md) |
 | `EXTENSIONS` | _none_ | JavaScript extensions, separated by commas. They run with full trust |
 | `MIRROR` | `false` | Set to `true` to turn on [the mirror](#the-mirror) |

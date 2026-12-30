@@ -35,7 +35,9 @@ const READS_ONLY = new Set([
   'agent_role_sql', 'backup_check', 'check_access', 'check_migration', 'check_sql', 'compare_queries', 'database_doctor', 'describe_table',
   'find_personal_data', 'find_text', 'list_enums', 'list_extensions', 'list_functions', 'list_indexes', 'list_migrations', 'list_policies',
   'list_publications', 'list_schemas', 'list_sequences', 'list_tables', 'list_triggers', 'list_views', 'live_activity', 'migration_diff',
-  'pending_migrations', 'profile_table', 'relationships', 'schema_snapshot', 'search_schema', 'suggest_indexes', 'test_data_sql', 'undo_script', 'wasted_space',
+  'pending_migrations', 'profile_table', 'relationships', 'schema_changes', 'search_schema', 'suggest_indexes', 'test_data_sql', 'undo_script', 'wasted_space',
+  // schema_snapshot can write a local snapshot file when SCHEMA_SNAPSHOT_DIR is set and save=true.
+  ...((process.env.SCHEMA_SNAPSHOT_DIR || '').trim() ? [] : ['schema_snapshot']),
   // These take SQL from the agent, so with ALLOW_WRITE=true they could change data.
   ...(ALLOW_WRITE ? [] : ['explain', 'query', 'row_count', 'sample_rows']),
 ]);

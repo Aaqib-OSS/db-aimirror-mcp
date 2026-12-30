@@ -343,6 +343,15 @@ test('quality rules respect MAX_QUERY_COST, and the other rules still run', asyn
   assert.deepEqual([r.results[1].passed, r.results[1].bad_rows], [true, '0']);
 });
 
+test('binary data is shown as its size', async () => {
+  await admin.query("CREATE TABLE mcp_kit.files (id int, photo bytea, parts bytea[]); INSERT INTO mcp_kit.files VALUES (1, '\\x010203', ARRAY['\\x00'::bytea, NULL]), (2, NULL, NULL), (3, '\\x', '{}')");
+  const expected = [{ id: 1, photo: '(3 bytes)', parts: ['(1 bytes)', null] }, { id: 2, photo: null, parts: null }, { id: 3, photo: '(0 bytes)', parts: [] }];
+  const sql = 'SELECT * FROM mcp_kit.files ORDER BY id';
+  assert.deepEqual((await call('query', { sql })).json.rows, expected);
+  assert.deepEqual((await call('sample_rows', { schema: 'mcp_kit', table: 'files', order_by: 'id' })).json.rows, expected);
+  assert.equal((await call('query', { sql, format: 'csv' })).text, 'id,photo,parts\n1,(3 bytes),"[""(1 bytes)"",null]"\n2,,\n3,(0 bytes),[]');
+});
+
 test('MAX_ROWS and csv', async () => {
   const c = await connect({ MAX_ROWS: '3' });
   const r = (await c('query', { sql: 'SELECT id FROM mcp_kit.orders WHERE id > $1 ORDER BY id', params: [10] })).json;
