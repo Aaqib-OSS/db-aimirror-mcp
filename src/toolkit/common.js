@@ -1,7 +1,12 @@
 import { readOnlyQuery, readQuery } from '../db.js';
 
 // JSON.stringify would otherwise turn non-finite numbers into null, just like SQL NULL.
-const jsonValue = (_, value) => typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
+// A Buffer (bytea) would become a list of every byte, so it shows its size instead, as the MySQL source does.
+// The replacer sees the Buffer's own toJSON output as value, so the original is read from the holder (this).
+const jsonValue = function (key, value) {
+  if (Buffer.isBuffer(this[key])) return `(${this[key].length} bytes)`;
+  return typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
+};
 export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, jsonValue) }] });
 export const err = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
 export const ident = (name) => `"${String(name).replace(/"/g, '""')}"`;
