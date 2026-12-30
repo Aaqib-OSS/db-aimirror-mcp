@@ -353,6 +353,50 @@ test('MAX_ROWS and csv', async () => {
   assert.match((await call('query', { sql: "SELECT '-5.25'::money AS amount, '-cmd' AS note", format: 'csv' })).text, /^amount,note\n"?-.*5[.,]25"?,'-cmd$/);
 });
 
+test('MAX_ROWS limits sample_rows, find_text and run_saved_query', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'k-max-')), 'k.json');
+  await writeFile(file, JSON.stringify({
+    queries: [
+      { name: 'many_orders', sql: 'SELECT id FROM mcp_kit.orders WHERE id > $1 ORDER BY id;' },
+      { name: 'exact_three', sql: 'SELECT id FROM mcp_kit.orders WHERE id <= 3 ORDER BY id' },
+      { name: 'five_orders', sql: 'SELECT id FROM mcp_kit.orders WHERE id <= 5 ORDER BY id' },
+    ],
+  }));
+  const note = 'Only the first 3 rows are shown.';
+  const c = await connect({ MAX_ROWS: '3', KNOWLEDGE_FILE: file });
+
+  // sample_rows: capped when more rows exist, no note when nothing is dropped
+  const srCapped = (await c('sample_rows', { schema: 'mcp_kit', table: 'orders', limit: 50, order_by: 'id' })).json;
+  assert.deepEqual([srCapped.rows.length, srCapped.rowCount, srCapped.truncated], [3, 3, note]);
+  const srAsked = (await c('sample_rows', { schema: 'mcp_kit', table: 'orders', limit: 3, order_by: 'id' })).json;
+  assert.deepEqual([srAsked.rows.length, srAsked.rowCount, srAsked.truncated], [3, 3, undefined]);
+  const srExact = (await c('sample_rows', { schema: 'mcp_kit', table: 'orders', limit: 50, where: 'id <= 3', order_by: 'id' })).json;
+  assert.deepEqual([srExact.rows.length, srExact.rowCount, srExact.truncated], [3, 3, undefined]);
+  const srFew = (await c('sample_rows', { schema: 'mcp_kit', table: 'orders', limit: 50, where: 'id <= 2', order_by: 'id' })).json;
+  assert.deepEqual([srFew.rows.length, srFew.rowCount, srFew.truncated], [2, 2, undefined]);
+
+  // find_text: capped when more matches exist, no note for a single match
+  const ftCapped = (await c('find_text', { schema: 'mcp_kit', table: 'customers', column: 'email', pattern: '%@example.com', limit: 50 })).json;
+  assert.deepEqual([ftCapped.rows.length, ftCapped.rowCount, ftCapped.truncated], [3, 3, note]);
+  const ftOne = (await c('find_text', { schema: 'mcp_kit', table: 'customers', column: 'email', pattern: 'user1@example.com', limit: 50 })).json;
+  assert.deepEqual([ftOne.rows.length, ftOne.rowCount, ftOne.truncated], [1, 1, undefined]);
+
+  // run_saved_query: capped even with a trailing semicolon, no note for exact MAX_ROWS
+  const sqCapped = (await c('run_saved_query', { name: 'many_orders', params: [10] })).json;
+  assert.deepEqual([sqCapped.rows.map((x) => x.id), sqCapped.rowCount, sqCapped.truncated], [[11, 12, 13], 3, note]);
+  const sqExact = (await c('run_saved_query', { name: 'exact_three' })).json;
+  assert.deepEqual([sqExact.rows.map((x) => x.id), sqExact.rowCount, sqExact.truncated], [[1, 2, 3], 3, undefined]);
+
+  // Unset MAX_ROWS: unchanged behavior
+  const openClient = await connect({ KNOWLEDGE_FILE: file });
+  const srOpen = (await openClient('sample_rows', { schema: 'mcp_kit', table: 'orders', limit: 5, order_by: 'id' })).json;
+  assert.deepEqual([srOpen.rows.length, srOpen.rowCount, srOpen.truncated], [5, 5, undefined]);
+  const ftOpen = (await openClient('find_text', { schema: 'mcp_kit', table: 'customers', column: 'email', pattern: '%@example.com', limit: 5 })).json;
+  assert.deepEqual([ftOpen.rows.length, ftOpen.rowCount, ftOpen.truncated], [5, 5, undefined]);
+  const sqOpen = (await openClient('run_saved_query', { name: 'five_orders' })).json;
+  assert.deepEqual([sqOpen.rows.length, sqOpen.rowCount, sqOpen.truncated], [5, 5, undefined]);
+});
+
 test('rate limit, expiry and stop file', async () => {
   const q = ['query', { sql: 'SELECT 1' }];
   const limited = await connect({ RATE_LIMIT_PER_MINUTE: '2' });

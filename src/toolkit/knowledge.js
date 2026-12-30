@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { readQuery } from '../db.js';
-import { checkCost } from '../safety/cost.js';
+import { MAX_ROWS, readOnlyLimited, readQuery } from '../db.js';
+import { checkCost, stripComments } from '../safety/cost.js';
 import { guarded, ok, trimSql } from './common.js';
 
 export const KNOWLEDGE_FILE = process.env.KNOWLEDGE_FILE || '';
@@ -40,9 +40,16 @@ export function register(mcp) {
       const k = load();
       const q = [...k.metrics, ...k.queries].find((x) => x.name === name);
       if (!q) throw new Error(`there is no saved query called ${name}`);
-      await checkCost(q.sql, params);
-      const r = await readQuery(q.sql, params);
-      return ok({ name, rowCount: r.rowCount, rows: r.rows });
+      const sql = trimSql(q.sql);
+      await checkCost(sql, params);
+      const limited = MAX_ROWS > 0 && /^\(*\s*(select|with|values|table)\b/i.test(stripComments(sql));
+      const r = limited ? await readOnlyLimited(sql, params, MAX_ROWS) : await readQuery(q.sql, params);
+      return ok({
+        name,
+        rowCount: r.rowCount,
+        truncated: r.truncated ? `Only the first ${MAX_ROWS} rows are shown.` : undefined,
+        rows: r.rows,
+      });
     }),
   );
 
