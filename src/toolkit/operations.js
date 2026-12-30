@@ -1,9 +1,21 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { pool } from '../db.js';
 import { askPerson, canAsk } from '../safety/ask.js';
+import { numberSetting } from '../setting.js';
 import { err, guarded, ident, ok, requireSchema, rows, tableColumns, USER_SCHEMAS } from './common.js';
 
 const BIG_TABLE = 100_000;
+const DEFAULT_SNAPSHOT_MAX = 50;
+const SNAPSHOT_DIR = (process.env.SCHEMA_SNAPSHOT_DIR || '').trim();
+const SNAPSHOT_MAX = numberSetting('SCHEMA_SNAPSHOT_MAX', DEFAULT_SNAPSHOT_MAX);
+if ((SNAPSHOT_DIR || (process.env.SCHEMA_SNAPSHOT_MAX ?? '').trim() !== '')
+  && (!Number.isInteger(SNAPSHOT_MAX) || SNAPSHOT_MAX < 1)) {
+  console.error(`SCHEMA_SNAPSHOT_MAX must be a positive integer, such as ${DEFAULT_SNAPSHOT_MAX}, but it is set to "${process.env.SCHEMA_SNAPSHOT_MAX}". Fix it and start the server again.`);
+  process.exit(1);
+}
 
 const MAX_DO_DEPTH = 8;
 
@@ -287,6 +299,107 @@ async function snapshot(schema) {
   return Object.fromEntries(list.map((r) => [r.name, r.hash]));
 }
 
+function diffObjects(objects, other) {
+  const here = Object.keys(objects);
+  const there = Object.keys(other);
+  const only_here = here.filter((n) => !Object.hasOwn(other, n));
+  const only_there = there.filter((n) => !Object.hasOwn(objects, n));
+  const different = here.filter((n) => Object.hasOwn(other, n) && other[n] !== objects[n]);
+  return { same: !only_here.length && !only_there.length && !different.length, only_here, only_there, different };
+}
+
+const schemaPrefix = (schema) => {
+  const slug = schema.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'schema';
+  const digest = createHash('sha256').update(schema).digest('hex').slice(0, 12);
+  return `${slug}-${digest}`;
+};
+
+function isValidSnapshot(data, schema) {
+  return data
+    && typeof data === 'object'
+    && data.schema === schema
+    && typeof data.saved_at === 'string'
+    && Number.isFinite(Date.parse(data.saved_at))
+    && data.objects
+    && typeof data.objects === 'object'
+    && !Array.isArray(data.objects)
+    && Object.values(data.objects).every((v) => typeof v === 'string');
+}
+
+function listSnapshots(dir, schema) {
+  const prefix = `${schemaPrefix(schema)}--`;
+  let files;
+  try {
+    files = readdirSync(dir);
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
+  const items = [];
+  for (const file of files) {
+    if (!file.startsWith(prefix) || !file.endsWith('.json')) continue;
+    try {
+      const data = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+      if (!isValidSnapshot(data, schema)) continue;
+      items.push({ file, saved_at: data.saved_at, time: Date.parse(data.saved_at), objects: data.objects });
+    } catch {
+      // Ignore unreadable or corrupted snapshot files so history queries keep working.
+    }
+  }
+  return items.sort((a, b) => a.time - b.time || a.file.localeCompare(b.file));
+}
+
+function saveSnapshot(dir, schema, objects, max) {
+  mkdirSync(dir, { recursive: true });
+  const saved_at = new Date().toISOString();
+  const stamp = saved_at.replace(/[:.]/g, '-');
+  const file = `${schemaPrefix(schema)}--${stamp}-${randomBytes(4).toString('hex')}.json`;
+  const target = join(dir, file);
+  const tmp = join(dir, `.${file}.${process.pid}.tmp`);
+  try {
+    writeFileSync(tmp, JSON.stringify({ schema, saved_at, objects }, null, 2), 'utf8');
+    renameSync(tmp, target);
+  } catch (e) {
+    try { unlinkSync(tmp); } catch {}
+    throw e;
+  }
+  const all = listSnapshots(dir, schema);
+  let removed = 0;
+  for (const old of all.slice(0, Math.max(0, all.length - max))) {
+    try {
+      unlinkSync(join(dir, old.file));
+      removed++;
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+  }
+  return { file, saved_at, kept: all.length - removed, removed };
+}
+
+function parseSince(raw) {
+  const value = raw.trim();
+  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnly) {
+    const [, y, m, d] = dateOnly.map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+      throw new Error(`invalid date "${raw}". Use YYYY-MM-DD or an ISO timestamp with timezone (e.g. 2026-12-01T12:00:00Z).`);
+    }
+    return dt.getTime();
+  }
+  const isoTs = value.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/);
+  if (isoTs) {
+    const [, y, m, d] = isoTs.map(Number);
+    const dayCheck = new Date(Date.UTC(y, m - 1, d));
+    const parsed = Date.parse(value);
+    if (dayCheck.getUTCFullYear() !== y || dayCheck.getUTCMonth() !== m - 1 || dayCheck.getUTCDate() !== d || !Number.isFinite(parsed)) {
+      throw new Error(`invalid timestamp "${raw}". Use YYYY-MM-DD or an ISO timestamp with timezone (e.g. 2026-12-01T12:00:00Z).`);
+    }
+    return parsed;
+  }
+  throw new Error(`invalid date "${raw}". Use YYYY-MM-DD or an ISO timestamp with timezone (e.g. 2026-12-01T12:00:00Z).`);
+}
+
 export function register(mcp, { approvals }) {
   mcp.tool(
     'check_migration',
@@ -310,24 +423,70 @@ export function register(mcp, { approvals }) {
     }),
   );
 
+  const snapshotSchema = {
+    schema: z.string().describe('Schema name, such as "public".'),
+    compare_with: z.record(z.string(), z.string()).optional().describe('The "objects" value that schema_snapshot returned on the other database, unchanged: table, view and enum names with their fingerprints.'),
+    ...(SNAPSHOT_DIR ? { save: z.boolean().optional().default(false).describe('Save this snapshot (names and hashes only, no rows) to SCHEMA_SNAPSHOT_DIR for later schema_changes checks.') } : {}),
+  };
+
   mcp.tool(
     'schema_snapshot',
     'Find out whether a schema is the same in two databases, such as testing and production. Call it on the first database, then on the second with the first result as compare_with. '
     + 'Without compare_with it returns objects: one fingerprint per table and view, made from its columns, defaults, constraints, indexes, view text, row-level security, policies and triggers, and one per enum type, made from its values. With it, it returns only_here, only_there and different. '
+    + (SNAPSHOT_DIR ? 'Pass save=true to store the snapshot (names and hashes only) in SCHEMA_SNAPSHOT_DIR for schema_changes. ' : '')
     + 'It names what differs, not how: call describe_table on both for that. Rows and functions are not compared. Use migration_diff to compare the migrations that ran.',
-    { schema: z.string().describe('Schema name, such as "public".'), compare_with: z.record(z.string(), z.string()).optional().describe('The "objects" value that schema_snapshot returned on the other database, unchanged: table, view and enum names with their fingerprints.') },
-    guarded('schema_snapshot', async ({ schema, compare_with }) => {
+    snapshotSchema,
+    guarded('schema_snapshot', async ({ schema, compare_with, save }) => {
       await requireSchema(schema);
       const objects = await snapshot(schema);
-      if (!compare_with) return ok({ schema, objects });
-      const here = Object.keys(objects);
-      const there = Object.keys(compare_with);
-      const only_here = here.filter((n) => !(n in compare_with));
-      const only_there = there.filter((n) => !(n in objects));
-      const different = here.filter((n) => n in compare_with && compare_with[n] !== objects[n]);
-      return ok({ schema, same: !only_here.length && !only_there.length && !different.length, only_here, only_there, different });
+      const saved = SNAPSHOT_DIR && save ? saveSnapshot(SNAPSHOT_DIR, schema, objects, SNAPSHOT_MAX) : undefined;
+      if (!compare_with) return ok({ schema, objects, ...(saved ? { saved } : {}) });
+      const diff = diffObjects(objects, compare_with);
+      return ok({ schema, ...diff, ...(saved ? { saved } : {}) });
     }),
   );
+
+  if (SNAPSHOT_DIR) {
+    mcp.tool(
+      'schema_changes',
+      'Compare a schema right now against the latest saved snapshot at or before a given date (read-only: never writes files). '
+      + 'Returns added, removed and changed object names, plus compared_to showing which snapshot was used. Save snapshots explicitly with schema_snapshot(save=true). '
+      + 'Snapshots hold names and hashes only, no rows.',
+      {
+        schema: z.string().describe('Schema name, such as "public".'),
+        since: z.string().describe('ISO date (YYYY-MM-DD, end of day UTC) or ISO timestamp with timezone (e.g. 2026-12-01T12:00:00Z).'),
+      },
+      guarded('schema_changes', async ({ schema, since }) => {
+        const cutoff = parseSince(since);
+        await requireSchema(schema);
+        const saved = listSnapshots(SNAPSHOT_DIR, schema);
+        if (!saved.length) {
+          return ok({ schema, since, compared_to: null, message: `No saved snapshots exist for schema "${schema}". Call schema_snapshot with save=true first.` });
+        }
+        const candidates = saved.filter((s) => s.time <= cutoff);
+        if (!candidates.length) {
+          return ok({
+            schema,
+            since,
+            compared_to: null,
+            earliest_snapshot: saved[0].saved_at,
+            message: `No snapshot for schema "${schema}" was saved at or before ${since}. Earliest saved snapshot is ${saved[0].saved_at}.`,
+          });
+        }
+        const baseline = candidates[candidates.length - 1];
+        const diff = diffObjects(await snapshot(schema), baseline.objects);
+        return ok({
+          schema,
+          since,
+          compared_to: baseline.saved_at,
+          same: diff.same,
+          added: diff.only_here,
+          removed: diff.only_there,
+          changed: diff.different,
+        });
+      }),
+    );
+  }
 
   mcp.tool(
     'live_activity',
