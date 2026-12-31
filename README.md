@@ -22,6 +22,8 @@ docker run --rm -p 3000:3000 ghcr.io/scalingwolf/db-aimirror-mcp:latest --demo
 
 Open `http://localhost:3000` and pick **Databases**. The questions and steps are prepared, but every query really runs. Settings for a real database are ignored in this mode.
 
+Each address can ask 20 questions a minute by default; set `DEMO_PER_MINUTE` to change that. Behind a reverse proxy, set `DEMO_PROXIES` to the number of proxies to trust. Without it, `X-Forwarded-For` is ignored so a client cannot spoof an address to get a new allowance.
+
 ## Where it's listed
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-scalingwolf-db-aimirror-mcp-34a6227b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-scalingwolf-db-aimirror-mcp-34a6227b)

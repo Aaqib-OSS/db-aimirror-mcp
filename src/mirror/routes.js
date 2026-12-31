@@ -61,7 +61,7 @@ export function mirrorRoutes({ connect = false, createMcpServer } = {}) {
   if (MIRROR_RESULTS) router.get('/steps/:id/table', allowed, answer(async (req) => tableOf(Number(req.params.id))));
   if (DEMO) router.post('/ask', express.json({ limit: '1kb' }), async (req, res) => {
     try {
-      const { status, ...body } = await askDemo(createMcpServer, req.body?.question, req.body?.visitor);
+      const { status, ...body } = await askDemo(createMcpServer, req.body?.question, req.body?.visitor, req.ip);
       res.status(status).json(body);
     } catch (e) {
       console.error('[demo]', e.message);
