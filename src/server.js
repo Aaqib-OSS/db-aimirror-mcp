@@ -41,6 +41,14 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const LOG_QUERIES = process.env.LOG_QUERIES === 'true';
 
+// The public demo can sit behind a reverse proxy. Only trust the number of
+// hops the operator configured; otherwise a client could spoof X-Forwarded-For
+// and get a fresh per-address allowance.
+if (DEMO) {
+  const proxies = Math.max(0, Math.floor(numberSetting('DEMO_PROXIES', 0)));
+  if (proxies > 0) app.set('trust proxy', proxies);
+}
+
 // Log the path only: the query string can carry the API key (?key=) or a
 // session ID, and neither belongs in logs.
 morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
