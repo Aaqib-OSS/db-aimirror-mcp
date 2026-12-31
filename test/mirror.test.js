@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
+import { reasonMismatch } from '../src/mirror/events.js';
 import { series, ticks } from '../src/mirror/public/chart.js';
 import { inTextBox } from '../src/mirror/public/details.js';
 import { report } from '../src/mirror/public/report.js';
@@ -456,3 +457,11 @@ test('the ? key: only typed in a text box, so it opens the help everywhere else'
   assert.ok(at('INPUT', 'search') && at('INPUT', 'password') && at('TEXTAREA', 'textarea'));
   assert.ok(!at('CANVAS') && !at('BODY') && !at('BUTTON', 'submit') && !at('INPUT', 'checkbox') && !at('INPUT', 'range'));
 });
+
+test('mirror: warns when reason only reads on a step that changes data', () => {
+  assert.match(reasonMismatch({ changes: true, why: 'Let me look at the old orders' }), /only reads.*changes data/i);
+  assert.equal(reasonMismatch({ changes: true, why: 'Check and delete the old orders' }), '');
+  assert.equal(reasonMismatch({ changes: true, why: '' }), '');
+  assert.equal(reasonMismatch({ changes: false, why: 'Read the notes' }), '');
+});
+

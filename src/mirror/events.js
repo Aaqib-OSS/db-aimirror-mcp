@@ -130,6 +130,17 @@ async function lookCloser(step, last) {
   } catch { /* the plan is extra: without it the step is still complete */ }
 }
 
+const READ_ONLY_WHY = /\b(look|read|check|count|list|show)\b/i;
+const CHANGE_WHY = /\b(delete|remove|update|edit|write|create|add|insert|drop|set|modify|save|truncate|clear|reset|alter|replace|patch)\b/i;
+
+export function reasonMismatch(step) {
+  const why = typeof step?.why === 'string' ? step.why.trim() : '';
+  if (!step?.changes || !why) return '';
+  if (CHANGE_WHY.test(why)) return '';
+  if (!READ_ONLY_WHY.test(why)) return '';
+  return 'The agent said it only reads, but this step changes data';
+}
+
 export async function watch({ tool, args, client, session }, run) {
   if (!MIRROR) return run();
   const { tables } = await loadGraph().catch(() => ({ tables: [] }));
@@ -147,6 +158,14 @@ export async function watch({ tool, args, client, session }, run) {
     source: registry.sources.has(args?.source) ? args.source : undefined,
     state: 'running',
   };
+  
+  const syncReasonWarning = () => {
+    const mismatch = reasonMismatch(step);
+    if (mismatch) step.reasonWarning = mismatch;
+    else delete step.reasonWarning;
+  };
+
+  syncReasonWarning();
   steps.push(step);
   if (steps.length > KEEP) steps.shift();
   publish(step);
@@ -176,6 +195,8 @@ export async function watch({ tool, args, client, session }, run) {
       if (tool === 'search_schema') step.tables = data.matches.slice(0, 5).map((m) => `${m.schema}.${m.table}`);
     } catch { /* not JSON, such as CSV */ }
   }
+
+  syncReasonWarning();
   publish(step);
   if (!result.isError && call.last && READS.has(tool)) setImmediate(() => clock.exit(() => lookCloser(step, call.last)));
   return result;
