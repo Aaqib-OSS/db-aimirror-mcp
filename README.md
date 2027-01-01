@@ -22,6 +22,8 @@ docker run --rm -p 3000:3000 ghcr.io/scalingwolf/db-aimirror-mcp:latest --demo
 
 Open `http://localhost:3000` and pick **Databases**. The questions and steps are prepared, but every query really runs. Settings for a real database are ignored in this mode.
 
+Each address can ask 20 questions a minute by default; set `DEMO_PER_MINUTE` to change that. Behind a reverse proxy, set `DEMO_PROXIES` to the number of proxies to trust. Without it, `X-Forwarded-For` is ignored so a client cannot spoof an address to get a new allowance.
+
 ## Where it's listed
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-scalingwolf-db-aimirror-mcp-34a6227b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-scalingwolf-db-aimirror-mcp-34a6227b)
@@ -155,7 +157,7 @@ What it shows, and what it does not:
 - In read-only mode every statement runs in a `READ ONLY` transaction that is rolled back, and multi-statement input is rejected.
 - That is not a substitute for database permissions. Connect with a role that has only the access the agent needs: a privileged role can still read sensitive data or call functions with side effects.
 - `ALLOW_WRITE=approve` is the safer way to allow changes. The server runs the statement in a transaction that it rolls back, shows a person the statement and the number of rows affected, and commits only if they approve and the count is unchanged. The MCP client must support elicitation; if it does not, nothing is changed. The trial run has the usual limits of a rollback: sequences still advance, and triggers that contact other systems still do so.
-- `MASK_PII=true` replaces emails, phone numbers, payment cards, Aadhaar, PAN, GSTIN, dashed US Social Security numbers and Canadian Social Insurance numbers (SINs) and UK National Insurance numbers before the agent sees them. It is an extra layer, not a guarantee: it cannot recognise names or addresses, and a query can split or encode a value so that it is not recognised. Use column permissions for data the agent must never read.
+- `MASK_PII=true` replaces emails, phone numbers, payment cards, Aadhaar, PAN, GSTIN, dashed US Social Security numbers and Canadian Social Insurance numbers (SINs), UK National Insurance numbers and IBANs with valid check digits before the agent sees them. It is an extra layer, not a guarantee: it cannot recognise names or addresses, and a query can split or encode a value so that it is not recognised. Use column permissions for data the agent must never read.
 - `MAX_QUERY_COST` blocks reads whose [planner cost](https://www.postgresql.org/docs/current/using-explain.html) is above your limit. The cost is an estimate, so keep `STATEMENT_TIMEOUT_MS` as well. It does not apply to the write tools.
 - `AUDIT_LOG` records each call: time, client name, tool, input, success and duration. The input includes SQL. The client name is reported by the client and is not verified. If the log cannot be written, the result is withheld, but a change that was already made is not undone.
 - Results that contain stored data carry a note telling the agent not to follow instructions inside them. This lowers the risk of prompt injection but does not remove it.

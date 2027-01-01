@@ -22,6 +22,22 @@ export function verhoeffValid(digits) {
   return c === 0;
 }
 
+// IBAN check digits, for an IBAN in one piece (any case): move the first
+// four characters to the end, turn letters into numbers (A is 10, Z is 35)
+// and the result is 1 modulo 97. The check digits are never 00, 01 or 99.
+// There is no per-country length table: like the card rule's Luhn check,
+// the check digits are what tell an IBAN from other text.
+export function ibanValid(iban) {
+  const compact = iban.toUpperCase();
+  if (!/^[A-Z]{2}(?:0[2-9]|[1-8]\d|9[0-8])[A-Z0-9]{11,30}$/.test(compact)) return false;
+  let rest = 0;
+  for (const ch of compact.slice(4) + compact.slice(0, 4)) {
+    const n = ch >= 'A' ? ch.charCodeAt(0) - 55 : Number(ch);
+    rest = n > 9 ? (rest * 100 + n) % 97 : (rest * 10 + n) % 97;
+  }
+  return rest === 1;
+}
+
 export function luhnValid(digits) {
   let sum = 0;
   [...digits].reverse().forEach((ch, i) => {
@@ -59,8 +75,44 @@ const AADHAAR = rule(START, String.raw`[2-9]\d{3}([ -]?)\d{4}\1\d{4}(?![\w-]|\.\
 const SIN = rule(START, String.raw`\d{3}([ -])\d{3}\1\d{3}(?![\w-]|\.\d)`);
 const PAN = rule(startsAfter('[A-Z0-9]'), String.raw`(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])`, 'gi');
 const PHONE = rule(startsAfter(String.raw`[\w.+-]`), String.raw`\+\d(?:[ -]?\d){8,14}(?![\w-])`);
-const NI_START = `(?:(?<![\\w.-])(?!(?=[nrtbf])(?<=${ODD})${LETTER})|(?<=${ODD}${LETTER}))`;
-const NI_NUMBER = rule(NI_START, String.raw`(?!(?:BG|GB|NK|KN|TN|NT|ZZ))(?![DFIQUV])[A-Z](?![DFIOQUV])[A-Z](?:\d{6}[A-D]| \d\d \d\d \d\d [A-D])(?![\w-]|\.\d)`, 'gi');
+const LETTER_START = `(?:(?<![\\w.-])(?!(?=[nrtbf])(?<=${ODD})${LETTER})|(?<=${ODD}${LETTER}))`;
+const NI_NUMBER = rule(LETTER_START, String.raw`(?!(?:BG|GB|NK|KN|TN|NT|ZZ))(?![DFIQUV])[A-Z](?![DFIOQUV])[A-Z](?:\d{6}[A-D]| \d\d \d\d \d\d [A-D])(?![\w-]|\.\d)`, 'gi');
+// IBAN: 15 to 34 characters, two country letters and two check digits
+// first, either in one piece or in groups of four separated by single
+// spaces. A spaced IBAN is not a plain replace: a word of four letters
+// after it looks like another group, and the next IBAN in the line does
+// too, so the longest run of groups whose check digits pass is hidden and
+// scanning carries on from there, leaving the rest of the line to be read.
+const IBAN_START = rule(LETTER_START, String.raw`[A-Z]{2}\d{2}`, 'gi');
+const IBAN_WHOLE = /[A-Z]{2}\d{2}[A-Z0-9]{11,30}(?![\w-]|\.\d)/iy;
+const IBAN_SPACED = /[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?(?![\w-]|\.\d)/iy;
+
+const hideIbans = (text) => {
+  let out = '';
+  let copied = 0;
+  let start;
+  IBAN_START.lastIndex = 0;
+  while ((start = IBAN_START.exec(text)) !== null) {
+    const at = start.index;
+    if (at < copied) continue;
+    IBAN_WHOLE.lastIndex = at;
+    IBAN_SPACED.lastIndex = at;
+    const whole = IBAN_WHOLE.exec(text)?.[0];
+    const spaced = whole ? undefined : IBAN_SPACED.exec(text)?.[0];
+    const groups = spaced ? spaced.split(' ') : [];
+    // Longest first: the whole candidate, then one group less at a time.
+    for (let take = whole ? 1 : groups.length; take >= 1; take--) {
+      const candidate = whole ?? groups.slice(0, take).join(' ');
+      const compact = candidate.replace(/ /g, '');
+      if (!ibanValid(compact)) continue;
+      out += `${text.slice(copied, at)}[IBAN hidden, ends ${compact.slice(-4).toUpperCase()}]`;
+      copied = at + candidate.length;
+      IBAN_START.lastIndex = copied;
+      break;
+    }
+  }
+  return out + text.slice(copied);
+};
 const INDIAN_MOBILE = rule(START, String.raw`0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)`);
 
 // A bare JSON number (no quotes) can match a rule that masks digits. Its label is not a
@@ -99,7 +151,7 @@ export function maskText(text) {
     json ??= isJson(input);
     return json && isJsonValue(whole, offset, m.length) ? `"${label}"` : label;
   };
-  return input
+  const first = input
     // Secrets with a clear shape. These run first so a later, looser
     // pattern cannot partially rewrite (and thereby expose) one.
     .replace(/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g,
@@ -112,7 +164,10 @@ export function maskText(text) {
     // US Social Security numbers: dashed form only, so an undashed nine-digit
     // number is left alone. The area is never 000, 666 or 900-999, the group
     // never 00 and the serial never 0000.
-    .replace(SSN, '[SSN hidden]')
+    .replace(SSN, '[SSN hidden]');
+  // IBANs: only ones whose check digits pass, spaced or unspaced. Before
+  // cards and phones, which could otherwise hide part of one.
+  return hideIbans(first)
     // Payment cards: 13-19 digits that pass the Luhn check.
     .replace(CARD, (m, ...a) => {
       const d = m.replace(/\D/g, '');

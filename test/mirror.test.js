@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { tablesIn } from '../src/mirror/events.js';
+import { reasonMismatch } from '../src/mirror/events.js';
 import { series, ticks } from '../src/mirror/public/chart.js';
 import { inTextBox } from '../src/mirror/public/details.js';
 import { report } from '../src/mirror/public/report.js';

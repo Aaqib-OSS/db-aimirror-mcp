@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { maskText, verhoeffValid, luhnValid } from '../src/safety/mask.js';
+import { maskText, verhoeffValid, luhnValid, ibanValid } from '../src/safety/mask.js';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 if (!DATABASE_URL) throw new Error('Set TEST_DATABASE_URL to a disposable PostgreSQL database.');
@@ -57,6 +57,8 @@ test('mask: hides personal identifiers', () => {
   assert.ok(verhoeffValid('234123412346'));
   assert.ok(!verhoeffValid('234123412347'));
   assert.ok(luhnValid('4111111111111111'));
+  assert.ok(ibanValid('GB29NWBK60161331926819'));
+  assert.ok(!ibanValid('GB28NWBK60161331926819'));
   const cases = {
     'a.b+c@mail.example.co.in': '[email hidden]',
     '2341 2341 2346': 'XXXX XXXX 2346',
@@ -185,6 +187,59 @@ test('mask: leaves never-issued NI prefixes and ordinary text alone', () => {
   for (const input of unchanged) assert.equal(maskText(input), input, input);
 });
 
+test('mask: hides IBANs with valid check digits, spaced and unspaced', () => {
+  const cases = {
+    'GB29 NWBK 6016 1331 9268 19': '[IBAN hidden, ends 6819]',
+    GB29NWBK60161331926819: '[IBAN hidden, ends 6819]',
+    'gb29 nwbk 6016 1331 9268 19': '[IBAN hidden, ends 6819]',
+    'DE89 3704 0044 0532 0130 00': '[IBAN hidden, ends 3000]',
+    'FR14 2004 1010 0505 0001 3M02 606': '[IBAN hidden, ends 2606]',
+    'CH93 0076 2011 6238 5295 7': '[IBAN hidden, ends 2957]',
+    'NO93 8601 1117 947': '[IBAN hidden, ends 7947]',
+    'IBAN GB29 NWBK 6016 1331 9268 19.': 'IBAN [IBAN hidden, ends 6819].',
+    mt84malt011000012345mtlcast001s: '[IBAN hidden, ends 001S]',
+    // A word of four letters after a spaced IBAN is not another group.
+    'ES91 2100 0418 4502 0005 1332 paid': '[IBAN hidden, ends 1332] paid',
+    'ES91 2100 0418 4502 0005 1332 in full': '[IBAN hidden, ends 1332] in full',
+    'GB29 NWBK 6016 1331 9268 19 paid today': '[IBAN hidden, ends 6819] paid today',
+    // Two spaced IBANs in one line are both hidden, in either order.
+    'ES91 2100 0418 4502 0005 1332 DE89 3704 0044 0532 0130 00':
+      '[IBAN hidden, ends 1332] [IBAN hidden, ends 3000]',
+    'DE89 3704 0044 0532 0130 00 ES91 2100 0418 4502 0005 1332':
+      '[IBAN hidden, ends 3000] [IBAN hidden, ends 1332]',
+    '{"iban":"GB29NWBK60161331926819","other":"DE89 3704 0044 0532 0130 00"}':
+      '{"iban":"[IBAN hidden, ends 6819]","other":"[IBAN hidden, ends 3000]"}',
+  };
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(maskText(input), expected, input);
+  }
+});
+
+test('mask: leaves IBAN shapes with wrong check digits and ordinary text alone', () => {
+  const unchanged = [
+    // Wrong check digits, spaced and unspaced.
+    'GB28 NWBK 6016 1331 9268 19',
+    'GB28NWBK60161331926819',
+    'DE88 3704 0044 0532 0130 00',
+    // Check digits are never 00, 01 or 99.
+    'GB00 NWBK 6016 1331 9268 19',
+    'GB01 NWBK 6016 1331 9268 19',
+    'GB99 NWBK 6016 1331 9268 19',
+    // Too short, too long, or not standing alone.
+    'GB29 NWBK 6016',
+    'GB29NWBK6016',
+    'ORD-GB29NWBK60161331926819',
+    'xGB29NWBK60161331926819',
+    'GB29NWBK60161331926819X',
+    'GB29NWBK60161331926819-01',
+    'GB29NWBK60161331926819.5',
+    'GB29 NWBK 6016 1331 9268 1',
+    '2026-12-26',
+    'ORD-123456',
+  ];
+  for (const input of unchanged) assert.equal(maskText(input), input, input);
+});
+
 test('mask: a phone ending in a SIN-shaped group stays whole', () => {
   const cases = {
     // The trailing 123 456 782 passes the SIN check digit, so only the
@@ -212,7 +267,7 @@ test('mask: a phone ending in a SIN-shaped group stays whole', () => {
 });
 
 test('mask: hides values that start on a new line inside a JSON result', () => {
-  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890', '123-456-782', 'AB123456C',
+  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890', '123-456-782', 'AB123456C', 'GB29NWBK60161331926819', 'NO93 8601 1117 947',
     'ABCPK1234F', '33ABCPK1234F1Z5', `sk_live_${'a1'.repeat(10)}`, `ghp_${'a1'.repeat(18)}`, `eyJ${'a1'.repeat(6)}.${'b2'.repeat(6)}.${'c3'.repeat(6)}`];
   for (const value of values) {
     const hidden = maskText(value);
@@ -259,7 +314,7 @@ test('mask: hides a token at the end of a sentence', () => {
 });
 
 test('mask: stays fast on long and strange text', () => {
-  for (const text of ['a'.repeat(300_000), 'eyJ' + 'a'.repeat(300_000), '-----BEGIN PRIVATE KEY-----\n'.repeat(20_000), 'a.'.repeat(150_000), '1 '.repeat(150_000)]) {
+  for (const text of ['a'.repeat(300_000), 'eyJ' + 'a'.repeat(300_000), 'GB29' + 'A'.repeat(300_000), '-----BEGIN PRIVATE KEY-----\n'.repeat(20_000), 'a.'.repeat(150_000), '1 '.repeat(150_000)]) {
     const start = performance.now();
     assert.equal(maskText(text), text);
     const took = performance.now() - start;

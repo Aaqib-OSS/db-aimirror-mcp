@@ -159,6 +159,14 @@ export async function watch({ tool, args, client, session }, run) {
     source: registry.sources.has(args?.source) ? args.source : undefined,
     state: 'running',
   };
+  
+  const syncReasonWarning = () => {
+    const mismatch = reasonMismatch(step);
+    if (mismatch) step.reasonWarning = mismatch;
+    else delete step.reasonWarning;
+  };
+
+  syncReasonWarning();
   steps.push(step);
   if (steps.length > KEEP) steps.shift();
   publish(step);
@@ -188,6 +196,8 @@ export async function watch({ tool, args, client, session }, run) {
       if (tool === 'search_schema') step.tables = data.matches.slice(0, 5).map((m) => `${m.schema}.${m.table}`);
     } catch { /* not JSON, such as CSV */ }
   }
+
+  syncReasonWarning();
   publish(step);
   if (!result.isError && call.last && READS.has(tool)) setImmediate(() => clock.exit(() => lookCloser(step, call.last)));
   return result;

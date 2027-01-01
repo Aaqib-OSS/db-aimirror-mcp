@@ -6,10 +6,17 @@ const sqlite = await import('node:sqlite').catch(() => undefined);
 const skip = sqlite ? false : 'needs Node.js 22.13 or later';
 const PORT = 3985;
 const at = `http://127.0.0.1:${PORT}`;
-const ask = async (question, visitor) => {
-  const res = await fetch(`${at}/mirror/ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question, visitor }) });
+const askAt = async (base, question, visitor, headers = {}) => {
+  const res = await fetch(`${base}/mirror/ask`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ question, visitor }) });
   return { status: res.status, ...(await res.json()) };
 };
+const ask = (question, visitor, headers) => askAt(at, question, visitor, headers);
+async function waitFor(base) {
+  for (let i = 0; i < 300; i++) {
+    try { await fetch(`${base}/health`); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
+  }
+  throw new Error(`server at ${base} did not start`);
+}
 async function steps(visitor) {
   const stop = new AbortController();
   const res = await fetch(`${at}/mirror/steps?visitor=${visitor}`, { signal: stop.signal });
@@ -22,10 +29,8 @@ let server;
 before(async () => {
   if (skip) return;
   // Settings for a real database must have no effect.
-  server = spawn('node', ['src/server.js', '--demo'], { env: { ...process.env, DATABASE_URL: 'postgres://real.invalid/db', SOURCES: 'x=sqlite:///real.db', ALLOW_WRITE: 'true', MCP_API_KEY: '', PORT: String(PORT), DEMO_PAUSE_MS: '10' }, stdio: 'ignore' });
-  for (let i = 0; i < 300; i++) {
-    try { await fetch(`${at}/health`); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
-  }
+  server = spawn('node', ['src/server.js', '--demo'], { env: { ...process.env, DATABASE_URL: 'postgres://real.invalid/db', SOURCES: 'x=sqlite:///real.db', ALLOW_WRITE: 'true', MCP_API_KEY: '', PORT: String(PORT), DEMO_PAUSE_MS: '10', DEMO_PROXIES: '1' }, stdio: 'ignore' });
+  await waitFor(at);
 });
 after(() => server?.kill());
 
@@ -77,8 +82,43 @@ test('demo: only the prepared questions, one at a time', { skip }, async () => {
 });
 
 test('demo: many visitors at once all get an answer', { skip }, async () => {
-  const all = await Promise.all(Array.from({ length: 60 }, (_, i) => ask(i % 4, (0xc000 + i).toString(16).padStart(8, '0'))));
+  const all = await Promise.all(Array.from({ length: 60 }, (_, i) => ask(i % 4, (0xc000 + i).toString(16).padStart(8, '0'), { 'x-forwarded-for': `198.51.100.${i + 1}` })));
   assert.deepEqual([...new Set(all.map((r) => r.status))], [200]);
+});
+
+test('demo: one address can ask 20 questions a minute, another address is not affected', { skip }, async () => {
+  const address = '203.0.113.10';
+  const visitor = (i) => (0xe000 + i).toString(16).padStart(8, '0');
+  const accepted = [];
+  for (let i = 0; i < 20; i++) accepted.push(await ask(2, visitor(i), { 'x-forwarded-for': address }));
+  assert.deepEqual([...new Set(accepted.map((r) => r.status))], [200]);
+
+  const limited = await ask(2, visitor(20), { 'x-forwarded-for': address });
+  assert.equal(limited.status, 429);
+  assert.match(limited.error, /That was quick\. Try again in a minute\./);
+
+  const other = await ask(2, visitor(21), { 'x-forwarded-for': '203.0.113.11' });
+  assert.equal(other.status, 200);
+});
+
+test('demo: a false X-Forwarded-For does not bypass the limit', { skip }, async () => {
+  const port = PORT + 10;
+  const base = `http://127.0.0.1:${port}`;
+  const fake = spawn('node', ['src/server.js', '--demo'], { env: { ...process.env, DEMO_PER_MINUTE: '2', DEMO_PROXIES: '', DEMO_PAUSE_MS: '10', PORT: String(port) }, stdio: 'ignore' });
+  try {
+    await waitFor(base);
+    const results = [];
+    for (let i = 0; i < 3; i++) {
+      results.push(await askAt(base, 2, (0xf000 + i).toString(16).padStart(8, '0'), { 'x-forwarded-for': `198.51.100.${i + 1}` }));
+    }
+    assert.deepEqual(results.map((r) => r.status), [200, 200, 429]);
+    assert.match(results[2].error, /Try again in a minute/);
+  } finally {
+    if (fake.exitCode === null) {
+      fake.kill();
+      await new Promise((resolve) => fake.once('exit', resolve));
+    }
+  }
 });
 
 test('a port that is taken: says so and exits with 1', { skip }, () => {
