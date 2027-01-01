@@ -3,13 +3,15 @@ import { pool, readOnlyQuery } from '../db.js';
 import { checkCost } from '../safety/cost.js';
 import { describeError, err, guarded, ident, ok, rows, trimSql } from './common.js';
 
-// Strings and comments become spaces of the same length, so a position
-// found in the blanked SQL is the same position in the original.
+// Strings and comments become blanks of the same length, so a position
+// found in the blanked SQL is the same position in the original. Strings keep
+// their quotes: SELECT '2' * price must not turn into SELECT * price.
+const emptied = (m) => `'${' '.repeat(m.length - 2)}'`;
 const blank = (sql) => sql
   .replace(/--[^\n]*/g, (m) => ' '.repeat(m.length))
   .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length))
-  .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, (m) => ' '.repeat(m.length))
-  .replace(/'(?:[^']|'')*'/g, (m) => ' '.repeat(m.length));
+  .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, emptied)
+  .replace(/'(?:[^']|'')*'/g, emptied);
 
 // Index of the closing quote of the string starting at start, or -1.
 // In an E'...' string a backslash escapes the next character.
