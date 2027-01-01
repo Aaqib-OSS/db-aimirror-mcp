@@ -4,6 +4,7 @@ import { report } from './report.js';
 import { along, arrange, Camera, choose, draw, findTables, layersOf, pace, pick, stackHeight } from './space.js';
 import { usage, usageView } from './usage.js';
 import { aim, drawWolf, leap, react, REACT_MS, REACTIONS } from './wolf.js';
+import { readStoredValue, writeStoredValue, removeStoredValue, rememberedTab, rememberTab } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = { read: [27, 79, 204], change: [168, 92, 0], waiting: [116, 51, 184], stopped: [176, 22, 58] };
@@ -14,7 +15,7 @@ const POP_MS = 750;
 const REST = { x: 0, y: 3.4, z: 0 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-let key = decodeURIComponent(location.hash.replace(/^#key=/, '')) || sessionStorage.getItem('mirror-key') || '';
+let key = decodeURIComponent(location.hash.replace(/^#key=/, '')) || readStoredValue(() => sessionStorage, 'mirror-key', '');
 history.replaceState(null, '', location.pathname); // keep the key out of the address bar
 
 const canvas = $('scene');
@@ -662,6 +663,7 @@ function tab(which) {
   $('steps-panel').hidden = which !== 'steps'; $('block').hidden = which !== 'block'; $('health').hidden = !health;
   clearInterval(checking);
   if (health) { $('health').replaceChildren(h('p', {}, 'Having a look…')); checkHealth(); checking = setInterval(() => { if (!$('health').querySelector('[open]')) checkHealth(); }, 30_000); }
+  rememberTab(() => localStorage, which);
 }
 $('tab-steps').addEventListener('click', () => tab('steps'));
 $('tab-health').addEventListener('click', () => tab('health'));
@@ -721,7 +723,7 @@ async function follow() {
 }
 
 function askKey(problem = '') {
-  sessionStorage.removeItem('mirror-key');
+  removeStoredValue(() => sessionStorage, 'mirror-key');
   $('view').hidden = true; $('gate').hidden = false; $('gate-error').textContent = problem; $('key').focus();
 }
 
@@ -731,7 +733,7 @@ async function start() {
   if (res.status === 401) { askKey(!key ? '' : 'That key doesn’t match. Check that it’s the mirror key, not the AI’s key.'); return; }
   const data = await res.json();
   if (!res.ok) { askKey(data.error); return; }
-  sessionStorage.setItem('mirror-key', key);
+  writeStoredValue(() => sessionStorage, 'mirror-key', key);
   $('gate').hidden = true; $('view').hidden = false;
   database = data;
   known = new Map(data.tables.map((t) => [t.id, t]));
@@ -745,6 +747,7 @@ async function start() {
   $('command').textContent = `claude mcp add --transport http aimirror ${location.origin}/mcp --header "x-api-key: YOUR_KEY"`;
   resize();
   renderList();
+  tab(rememberedTab(() => localStorage));
   follow();
 }
 $('gate').addEventListener('submit', (e) => { e.preventDefault(); key = $('key').value; $('key').value = ''; start(); });
