@@ -54,6 +54,44 @@ after(async () => {
   await admin.end();
 });
 
+test('inspection lists pg-prefixed application schemas but keeps PostgreSQL internals hidden', async () => {
+  const { rows: [{ exists }] } = await admin.query(
+    'SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1) AS exists',
+    ['pgboss'],
+  );
+  const createdSchema = !exists;
+  let createdFunction = false;
+
+  try {
+    if (createdSchema) await admin.query('CREATE SCHEMA pgboss');
+    await admin.query(`
+      CREATE FUNCTION pgboss.mcp_issue_234_probe()
+      RETURNS integer
+      LANGUAGE sql
+      IMMUTABLE
+      AS 'SELECT 234';
+    `);
+    createdFunction = true;
+
+    for (const include_internal of [false, true]) {
+      const { json, text } = await call('list_schemas', { include_internal });
+      assert.ok(json, text);
+      const schemas = json.schemas.map(({ schema }) => schema);
+      assert.ok(schemas.includes('pgboss'), `include_internal=${include_internal}`);
+      assert.ok(!schemas.includes('pg_catalog'));
+      assert.ok(!schemas.includes('pg_toast'));
+    }
+
+    const { json, text } = await call('list_functions');
+    assert.ok(json, text);
+    assert.ok(json.functions.some(({ schema, name }) => schema === 'pgboss' && name === 'mcp_issue_234_probe'));
+    assert.ok(!json.functions.some(({ schema }) => schema === 'pg_catalog' || schema === 'pg_toast'));
+  } finally {
+    if (createdFunction) await admin.query('DROP FUNCTION IF EXISTS pgboss.mcp_issue_234_probe()');
+    if (createdSchema) await admin.query('DROP SCHEMA IF EXISTS pgboss');
+  }
+});
+
 test('check_sql validates without running, and explains errors', async () => {
   assert.equal((await call('check_sql', { sql: 'SELECT id FROM mcp_kit.orders WHERE id = 1' })).json.valid, true);
   const bad = (await call('check_sql', { sql: 'SELECT * FROM mcp_kit.custmers' })).json;

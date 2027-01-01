@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { err, ok, requireSchema } from '../toolkit/common.js';
+import { err, ok, requireSchema, USER_SCHEMAS } from '../toolkit/common.js';
 
 const HIDDEN_SCHEMAS = [
   'information_schema',
@@ -68,8 +68,7 @@ export function register(mcp, db) {
                  (SELECT count(*) FROM information_schema.tables t
                     WHERE t.table_schema = n.nspname) AS table_count
           FROM pg_namespace n
-          WHERE n.nspname NOT LIKE 'pg_%'
-            AND n.nspname <> 'information_schema'
+          WHERE ${USER_SCHEMAS}
             ${include_internal ? '' : `AND n.nspname NOT IN (${HIDDEN_SCHEMAS.map((s) => `'${s}'`).join(',')})`}
           ORDER BY n.nspname;
           `,
@@ -295,7 +294,7 @@ export function register(mcp, db) {
     async ({ schema }) => {
       try {
         const params = [];
-        let where = `n.nspname NOT IN (${HIDDEN_SCHEMAS.map((s) => `'${s}'`).join(',')}) AND n.nspname NOT LIKE 'pg_%'`;
+        let where = `n.nspname NOT IN (${HIDDEN_SCHEMAS.map((s) => `'${s}'`).join(',')}) AND ${USER_SCHEMAS}`;
         if (schema) {
           params.push(schema);
           where = `n.nspname = $1`;
