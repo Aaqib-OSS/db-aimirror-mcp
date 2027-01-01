@@ -130,8 +130,9 @@ async function lookCloser(step, last) {
   } catch { /* the plan is extra: without it the step is still complete */ }
 }
 
-const READ_ONLY_WHY = /\b(look|read|check|count|list|show)\b/i;
-const CHANGE_WHY = /\b(delete|remove|update|edit|write|create|add|insert|drop|set|modify|save|truncate|clear|reset|alter|replace|patch)\b/i;
+const READ_ONLY_WHY = /\b(look(?:s|ed|ing)?|read(?:s|ing)?|check(?:s|ed|ing)?|count(?:s|ed|ing)?|list(?:s|ed|ing)?|show(?:s|ed|n|ing)?|view(?:s|ed|ing)?|fetch(?:es|ed|ing)?|find(?:s|ing)?|inspect(?:s|ed|ing)?|verify(?:ing)?|verifies|verified|search(?:es|ed|ing)?|get(?:s|ting)?)\b/i;
+const CHANGE_WHY = /\b(delete[ds]?|deleting|remov(?:e[ds]?|ing)|updat(?:e[ds]?|ing)|edit(?:s|ed|ing)?|writ(?:e[ds]?|ing)|creat(?:e[ds]?|ing)|add(?:s|ed|ing)?|insert(?:s|ed|ing)?|drop(?:s|ped|ping)?|set(?:s|ting)?|modif(?:y|ies|ied|ying)|sav(?:e[ds]?|ing)|truncat(?:e[ds]?|ing)|clear(?:s|ed|ing)?|reset(?:s|ting)?|alter(?:s|ed|ing)?|replac(?:e[ds]?|ing)|patch(?:es|ed|ing)?|chang(?:e[ds]?|ing)|fix(?:es|ed|ing)?|mark(?:s|ed|ing)?|mov(?:e[ds]?|ing)|renam(?:e[ds]?|ing)|merg(?:e[ds]?|ing)|cancel(?:s|ed|ing|led|ling)?|clos(?:e[ds]?|ing)|correct(?:s|ed|ing)?|assign(?:s|ed|ing)?|archiv(?:e[ds]?|ing)|restor(?:e[ds]?|ing)|clean(?:s|ed|ing)?|purge[ds]?|purging|reseed(?:s|ed|ing)?|backfill(?:s|ed|ing)?|sync(?:s|ed|ing)?|migrat(?:e[ds]?|ing))\b/i;
+
 
 export function reasonMismatch(step) {
   const why = typeof step?.why === 'string' ? step.why.trim() : '';

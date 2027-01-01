@@ -460,8 +460,14 @@ test('the ? key: only typed in a text box, so it opens the help everywhere else'
 
 test('mirror: warns when reason only reads on a step that changes data', () => {
   assert.match(reasonMismatch({ changes: true, why: 'Let me look at the old orders' }), /only reads.*changes data/i);
+  assert.match(reasonMismatch({ changes: true, why: 'Checking the old orders' }), /only reads.*changes data/i);
+  assert.match(reasonMismatch({ changes: true, why: 'Counting the customers' }), /only reads.*changes data/i);
   assert.equal(reasonMismatch({ changes: true, why: 'Check and delete the old orders' }), '');
+  assert.equal(reasonMismatch({ changes: true, why: 'Fix the item count for order 12' }), '');
+  assert.equal(reasonMismatch({ changes: true, why: 'Mark the message as read' }), '');
+  assert.equal(reasonMismatch({ changes: true, why: 'Check the orders, then change the status' }), '');
   assert.equal(reasonMismatch({ changes: true, why: '' }), '');
   assert.equal(reasonMismatch({ changes: false, why: 'Read the notes' }), '');
 });
+
 
