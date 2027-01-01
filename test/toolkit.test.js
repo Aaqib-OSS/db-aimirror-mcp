@@ -107,6 +107,22 @@ test('lint finds common mistakes and ignores text inside strings', () => {
   assert.match(lint('SELECT a FROM t WHERE a NOT IN (SELECT b FROM u)').join(), /NOT EXISTS/);
   assert.match(lint('SELECT sum(o.x) FROM a JOIN b USING (i) JOIN o USING (j)').join(), /more than once/);
   assert.deepEqual(lint("SELECT a FROM t WHERE b = 'x = NULL limit select *'"), []);
+  assert.match(lint("SELECT a FROM t WHERE name LIKE 'anna'").join(), /exact value/);
+  assert.match(lint("SELECT a FROM t WHERE name NOT ILIKE 'anna'").join(), /exact value/);
+  assert.match(lint(String.raw`SELECT a FROM t WHERE name LIKE 'anna\%'`).join(), /exact value/);
+  assert.deepEqual(lint("SELECT a FROM t WHERE name LIKE 'anna%'"), []);
+  assert.deepEqual(lint("SELECT a FROM t WHERE name LIKE 'a_na'"), []);
+  assert.deepEqual(lint("SELECT a FROM t WHERE name LIKE 'ann' || '%'"), []);
+  assert.deepEqual(lint("SELECT a FROM t WHERE b = 'name LIKE anna'"), []);
+  assert.deepEqual(lint("SELECT a FROM t -- name LIKE 'anna'\nWHERE b = 1"), []);
+  assert.deepEqual(lint("SELECT a FROM t /* name LIKE 'anna' */ WHERE b = 1"), []);
+  assert.deepEqual(lint(String.raw`SELECT a FROM t WHERE name LIKE 'anna\\%'`), []);
+  assert.deepEqual(lint(String.raw`SELECT a FROM t WHERE name LIKE E'anna\%'`), []);
+  assert.match(lint(String.raw`SELECT a FROM t WHERE name LIKE E'anna\\%'`).join(), /exact value/);
+  assert.match(lint("SELECT a FROM t WHERE name LIKE 'a%' OR name LIKE 'anna'").join(), /exact value/);
+  assert.deepEqual(lint("SELECT a FROM t WHERE name LIKE ('anna') || '%'"), []);
+  assert.deepEqual(lint(String.raw`SELECT a FROM t WHERE name LIKE 'anna\%' ESCAPE '!'`), []);
+  assert.deepEqual(lint(String.raw`SELECT a FROM t WHERE name LIKE E'anna\x25'`), []);
 });
 
 test('compare_queries', async () => {
