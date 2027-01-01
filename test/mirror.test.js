@@ -466,8 +466,11 @@ test('mirror: warns when reason only reads on a step that changes data', () => {
   assert.equal(reasonMismatch({ changes: true, why: 'Fix the item count for order 12' }), '');
   assert.equal(reasonMismatch({ changes: true, why: 'Mark the message as read' }), '');
   assert.equal(reasonMismatch({ changes: true, why: 'Check the orders, then change the status' }), '');
+  assert.match(reasonMismatch({ changes: true, why: 'Show me the data set' }), /only reads/i);
+  assert.match(reasonMismatch({ changes: true, why: 'Let me see the orders' }), /only reads/i);
+  assert.equal(reasonMismatch({ changes: true, why: 'Get rid of the duplicates on the list' }), '');
+  assert.equal(reasonMismatch({ changes: true, why: 'Refund the order after a check' }), '');
+  assert.equal(reasonMismatch({ changes: true, why: 'Approve the request on the list' }), '');
   assert.equal(reasonMismatch({ changes: true, why: '' }), '');
   assert.equal(reasonMismatch({ changes: false, why: 'Read the notes' }), '');
 });
-
-

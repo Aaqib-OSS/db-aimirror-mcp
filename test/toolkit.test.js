@@ -107,6 +107,8 @@ test('lint finds common mistakes and ignores text inside strings', () => {
   assert.match(lint('SELECT a FROM t WHERE a NOT IN (SELECT b FROM u)').join(), /NOT EXISTS/);
   assert.match(lint('SELECT sum(o.x) FROM a JOIN b USING (i) JOIN o USING (j)').join(), /more than once/);
   assert.deepEqual(lint("SELECT a FROM t WHERE b = 'x = NULL limit select *'"), []);
+  assert.deepEqual(lint("SELECT '2' * price FROM t"), []);
+  assert.deepEqual(lint("SELECT $$2$$ * price FROM t"), []);
   assert.match(lint("SELECT a FROM t WHERE name LIKE 'anna'").join(), /exact value/);
   assert.match(lint("SELECT a FROM t WHERE name NOT ILIKE 'anna'").join(), /exact value/);
   assert.match(lint(String.raw`SELECT a FROM t WHERE name LIKE 'anna\%'`).join(), /exact value/);
