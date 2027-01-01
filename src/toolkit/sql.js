@@ -3,9 +3,49 @@ import { pool, readOnlyQuery } from '../db.js';
 import { checkCost } from '../safety/cost.js';
 import { describeError, err, guarded, ident, ok, rows, trimSql } from './common.js';
 
+// Strings and comments become spaces of the same length, so a position
+// found in the blanked SQL is the same position in the original.
 const blank = (sql) => sql
-  .replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, "''").replace(/'(?:[^']|'')*'/g, "''");
+  .replace(/--[^\n]*/g, (m) => ' '.repeat(m.length))
+  .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length))
+  .replace(/\$(\w*)\$[\s\S]*?\$\1\$/g, (m) => ' '.repeat(m.length))
+  .replace(/'(?:[^']|'')*'/g, (m) => ' '.repeat(m.length));
+
+// Index of the closing quote of the string starting at start, or -1.
+// In an E'...' string a backslash escapes the next character.
+function closingQuoteIndex(sql, start, backslashEscapes) {
+  for (let i = start + 1; i < sql.length; i++) {
+    if (backslashEscapes && sql[i] === '\\') i++;
+    else if (sql[i] === "'") {
+      if (sql[i + 1] !== "'") return i;
+      i++;
+    }
+  }
+  return -1;
+}
+
+// LIKE with no % or _ only matches the exact text. The pattern sits inside
+// quotes, so find LIKE in the blanked SQL (where quoted or commented-out
+// ones are gone) and read the pattern back from the original.
+function hasLikeWithoutWildcard(sql, blanked) {
+  for (const { index } of blanked.matchAll(/\b(?:not\s+)?i?like\b/gi)) {
+    const opening = sql.slice(index).match(/^(?:not\s+)?i?like\s*\(?\s*(e)?'/i);
+    if (!opening) continue; // the pattern is a column, parameter or expression
+    const start = index + opening[0].length - 1;
+    const end = closingQuoteIndex(sql, start, Boolean(opening[1]));
+    // Do not guess when the pattern is built up (|| or a following string,
+    // possibly after a cast, closing bracket or comment) or uses ESCAPE.
+    const tail = sql.slice(end + 1).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
+    if (end < 0 || /^(?:\s*(?:\)|::[\w]+(?:\s+\w+)?))*\s*(?:\|\||'|escape\b)/i.test(tail)) continue;
+    // E'...' hex, octal and unicode escapes can decode to a wildcard.
+    if (opening[1] && /\\(?:x[0-9a-f]|u[0-9a-f]|U[0-9a-f]|[0-7])/i.test(sql.slice(start + 1, end))) continue;
+    let pattern = sql.slice(start + 1, end).replace(/''/g, "'");
+    if (opening[1]) pattern = pattern.replace(/\\(.)/gs, '$1'); // E'...' unescapes once
+    // Removing backslash pairs (\%, \_, \\) leaves only real wildcards.
+    if (!/[%_]/.test(pattern.replace(/\\./gs, ''))) return true;
+  }
+  return false;
+}
 
 // Things that are legal SQL but often a mistake.
 export function lint(sql) {
@@ -13,6 +53,7 @@ export function lint(sql) {
   const notes = [];
   if (/\bselect\s+\*/i.test(s)) notes.push('SELECT * returns every column. Name the ones you need.');
   if (/=\s*null\b/i.test(s) || /<>\s*null\b/i.test(s)) notes.push('Comparing with = NULL is never true. Use IS NULL.');
+  if (hasLikeWithoutWildcard(sql, s)) notes.push('This LIKE pattern has no % or _ wildcard, so it matches one exact value only.');
   if (/\bnot\s+in\s*\(\s*select\b/i.test(s)) notes.push('NOT IN (SELECT ...) returns nothing if the subquery contains a NULL. Use NOT EXISTS.');
   if (/\blimit\b/i.test(s) && !/\border\s+by\b/i.test(s)) notes.push('LIMIT without ORDER BY returns arbitrary rows.');
   if (/\bbetween\b[^;]*\b(date|timestamp)/i.test(s)) notes.push('BETWEEN includes both ends. For timestamps, >= start AND < end is safer.');
